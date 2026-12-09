@@ -12,7 +12,7 @@ import {
   SEAT,
 } from '../sim/engine';
 import CoachStrip from '../components/CoachStrip';
-import Minimap, { Legend } from '../components/Minimap';
+import Minimap, { Legend, seatNumber } from '../components/Minimap';
 import { Skeleton, Notice } from '../components/States';
 import { space, radius } from '../theme';
 
@@ -58,7 +58,7 @@ export default function TripScreen({ t, trip, live, sim }) {
       let isLive = false;
       if (live && trip.tripId) {
         try {
-          const res = await fetchFormation({ tripId: trip.tripId, date: undefined });
+          const res = await fetchFormation({ tripId: trip.tripId, date: trip.tripDate || undefined, station: trip.fromName || undefined });
           list = res.coaches;
           isLive = true;
         } catch (e) {
@@ -141,7 +141,7 @@ export default function TripScreen({ t, trip, live, sim }) {
     const state = (deck === 'lower' ? entry.lower : entry.upper)[seatInfo.index];
     const names = ['frei', 'besetzt', 'Gegenstand', 'reserviert'];
     const cols = (deck === 'lower' ? entry.layout.lower : entry.layout.upper)[1];
-    const number = (Math.floor(seatInfo.index / cols) + 1) * 10 + (seatInfo.index % cols) + 1;
+    const number = seatNumber(seatInfo.index, cols);
     const deckName = deck === 'lower' ? 'Unterdeck' : 'Oberdeck';
     return `Sitz ${number} · ${deckName}: ${names[state] || 'unbekannt'}`;
   })();
@@ -203,7 +203,7 @@ export default function TripScreen({ t, trip, live, sim }) {
         onSelect={setSelectedId}
       />
 
-      <Text style={[s.h2, { color: t.ink, marginTop: space.lg }]}>Minimap</Text>
+      <Text style={[s.h2, { color: t.ink, marginTop: space.lg }]}>Wagenplan</Text>
       <Text style={[s.sub, { color: t.muted }]}>
         {selected ? `Wagen ${selected.number || '–'} · ${selected.label}` : ''}
       </Text>
@@ -215,6 +215,7 @@ export default function TripScreen({ t, trip, live, sim }) {
         deck={deck}
         onDeck={setDeck}
         onSeatPress={showSeat}
+        selectedIndex={seatInfo && seatInfo.coachId === selectedId && seatInfo.deck === deck ? seatInfo.index : null}
       />
 
       {seatLine ? (

@@ -90,9 +90,11 @@ function mapConnection(c) {
     duration: parseDuration(c.duration) || ((arrival - departure + 1440) % 1440),
     product: (c.products && c.products[0]) || (journey ? `${journey.category} ${journey.number || ''}`.trim() : 'Zug'),
     platform: (c.from && c.from.platform) || null,
+    fromName: (c.from && c.from.station && c.from.station.name) || null,
     capacity1st: toCapacity(c.capacity1st),
     capacity2nd: toCapacity(c.capacity2nd),
-    tripId: journey ? journey.tripId || journey.id || null : null,
+    tripId: journey ? (journey.trip && journey.trip.id) || journey.tripId || journey.id || null : null,
+    tripDate: journey && journey.trip && journey.trip.date ? journey.trip.date : null,
     stops: mapStops(journey),
     live: true,
   };
@@ -116,13 +118,14 @@ export async function fetchConnections({ from, to, date, time, limit = 6 }) {
 }
 
 /** Wagenreihung. Status kann 'pending' sein - dann ist sie noch nicht veroeffentlicht. */
-export async function fetchFormation({ tripId, date }) {
+export async function fetchFormation({ tripId, date, station }) {
   if (!tripId) throw new Error('Keine trip id');
   const json = await get('/formation', { id: tripId, date });
   if (!json || json.status !== 'available') {
     throw new Error(`Formation ${json ? json.status : 'unbekannt'}`);
   }
-  const stop = (json.stops || [])[0];
+  const all = json.stops || [];
+  const stop = all.find((st) => st && st.coaches && st.station && station && st.station.name === station) || all[0];
   if (!stop || !stop.coaches) throw new Error('Keine Wagen in der Antwort');
 
   const coaches = [];
@@ -130,6 +133,8 @@ export async function fetchFormation({ tripId, date }) {
     const type = String(c.type || '').toLowerCase();
     const classes = (c.classes || []).map(String).join('');
     const isRestaurant = /restaurant|bistro|dining/.test(type);
+    const isBaggage = /baggage|luggage/.test(type);
+    const offers = Array.isArray(c.offers) ? c.offers.map(String) : [];
     const isLoco = /locomotive|traction|power/.test(type);
     const firstOnly = classes.indexOf('1') > -1 && classes.indexOf('2') < 0;
     coaches.push({
@@ -137,8 +142,11 @@ export async function fetchFormation({ tripId, date }) {
       number: c.number || null,
       sector: c.sector || null,
       travelClass: isRestaurant || isLoco ? 0 : firstOnly ? 1 : 2,
-      kind: isLoco ? 'locomotive' : isRestaurant ? 'restaurant' : 'seating',
-      label: isLoco ? 'Triebkopf' : isRestaurant ? 'Speisewagen' : firstOnly ? '1. Klasse' : '2. Klasse',
+      kind: isLoco ? 'locomotive' : isRestaurant ? 'restaurant' : isBaggage ? 'baggage' : 'seating',
+      label: isLoco ? 'Triebkopf' : isRestaurant ? 'Speisewagen' : isBaggage ? 'Gepäckwagen' : firstOnly ? '1. Klasse' : type === 'family' ? 'Familienwagen' : '2. Klasse',
+      family: type === 'family',
+      offers,
+      lowFloor: offers.indexOf('lowFloor') > -1,
     });
   });
   if (coaches.filter((c) => c.kind === 'seating').length < 2) {

@@ -46,11 +46,13 @@ export function makeRng(seed) {
  * Die API nennt Typ und Klasse, aber keine Sitzzahl - das hier ist eine Annahme.
  */
 export function layoutForCoach(coach) {
-  if (coach.kind === 'restaurant' || coach.kind === 'locomotive') {
+  if (coach.kind !== 'seating') {
     return { upper: [0, 0], lower: [0, 0] };
   }
-  if (coach.travelClass === 1) return { upper: [9, 3], lower: [6, 3] };
-  return { upper: [11, 4], lower: [8, 4] };
+  // Nachgezeichnet nach dem FV-Dosto: Vis-a-vis-Gruppen, 1. Klasse 2+1, 2. Klasse 2+2.
+  // Im Unterdeck braucht der Einstiegsbereich (Tueren, WC, Mehrzweckzone) Platz.
+  if (coach.travelClass === 1) return { upper: [12, 3], lower: [8, 3] };
+  return { upper: [12, 4], lower: [10, 4] };
 }
 
 function seatCount(layout) {

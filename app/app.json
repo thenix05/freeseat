@@ -22,6 +22,14 @@
           "locationWhenInUsePermission": "FreeSeat nutzt deinen Standort, um die nächste Station als Abfahrtsort vorzuschlagen."
         }
       ]
-    ]
+    ],
+    "experiments": {
+      "baseUrl": "/freeseat"
+    },
+    "web": {
+      "output": "single",
+      "name": "FreeSeat",
+      "bundler": "metro"
+    }
   }
 }

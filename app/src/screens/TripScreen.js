@@ -13,6 +13,7 @@ import {
 } from '../sim/engine';
 import CoachStrip from '../components/CoachStrip';
 import Minimap, { Legend, seatLabel } from '../components/Minimap';
+import { familyForTrip, isExactFamily } from '../data/seatmaps';
 import { Skeleton, Notice } from '../components/States';
 import { space, radius } from '../theme';
 
@@ -66,6 +67,9 @@ export default function TripScreen({ t, trip, live, sim }) {
         }
       }
       if (cancelled) return;
+      const fam = familyForTrip(trip);
+      const exact = isExactFamily(trip);
+      list = list.map((c) => ({ ...c, planFamily: fam, planExact: exact }));
       setCoaches(list);
       setFormationLive(isLive);
       const firstSeating = list.find((c) => c.kind === 'seating' && c.travelClass === 2) || list[1];

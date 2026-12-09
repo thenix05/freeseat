@@ -49,13 +49,14 @@ export function makeRng(seed) {
 function windowFlags(layout, deck) {
   const plan = layout.planKey ? getPlan(layout.planKey) : null;
   if (!plan) return null;
+  if (!plan[deck]) return null;
   return plan[deck].seats.map((p) => p.p.indexOf('W') > -1);
 }
 
 export function layoutForCoach(coach, coaches) {
   const plan = getPlan(planKeyForCoach(coach, coaches));
   if (plan && coach.kind === 'seating') {
-    return { upper: [plan.upper.seats.length, 1], lower: [plan.lower.seats.length, 1], planKey: plan.key };
+    return { upper: [plan.upper ? plan.upper.seats.length : 0, 1], lower: [plan.lower.seats.length, 1], planKey: plan.key };
   }
   if (coach.kind !== 'seating') {
     return { upper: [0, 0], lower: [0, 0] };

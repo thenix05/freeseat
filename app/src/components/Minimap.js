@@ -39,7 +39,8 @@ export function Legend({ t }) {
 export function seatLabel(entry, deck, index) {
   const plan = entry && entry.layout && entry.layout.planKey ? getPlan(entry.layout.planKey) : null;
   if (plan) {
-    const seat = plan[deck === 'lower' ? 'lower' : 'upper'].seats[index];
+    const d = deck === 'lower' || !plan.upper ? plan.lower : plan.upper;
+    const seat = d.seats[index];
     if (seat) return seat.n;
   }
   return String(index + 1);
@@ -78,6 +79,10 @@ const BACKREST = {
 export default function Minimap({ t, coach, entry, deck, onDeck, onSeatPress, selectedIndex }) {
   const { width } = useWindowDimensions();
   const plan = entry && entry.layout && entry.layout.planKey ? getPlan(entry.layout.planKey) : null;
+  const single = !!plan && !plan.upper;
+  React.useEffect(() => {
+    if (single && deck !== 'lower' && onDeck) onDeck('lower');
+  }, [single, deck, onDeck]);
 
   if (!coach || coach.kind !== 'seating' || !entry || !plan) {
     return (
@@ -92,8 +97,9 @@ export default function Minimap({ t, coach, entry, deck, onDeck, onSeatPress, se
     );
   }
 
-  const d = plan[deck === 'lower' ? 'lower' : 'upper'];
-  const seats = deck === 'lower' ? entry.lower : entry.upper;
+  const useLower = single || deck === 'lower';
+  const d = useLower ? plan.lower : plan.upper;
+  const seats = useLower ? entry.lower : entry.upper;
   const u = Math.max(22, Math.min(32, Math.floor((Math.min(width, 520) - 84) / d.h)));
   const W = d.h * u;
   const H = d.w * u;
@@ -236,6 +242,9 @@ export default function Minimap({ t, coach, entry, deck, onDeck, onSeatPress, se
   return (
     <View style={[s.plan, { backgroundColor: t.surface }]}>
       <View style={s.head}>
+        {single ? (
+          <Text style={[s.end, { color: t.muted }]}>Einstöckig</Text>
+        ) : (
         <View style={[s.seg, { borderColor: t.line, backgroundColor: t.raised }]}>
           {[
             ['upper', 'Oberdeck'],
@@ -255,6 +264,7 @@ export default function Minimap({ t, coach, entry, deck, onDeck, onSeatPress, se
             );
           })}
         </View>
+        )}
         <Text style={[s.end, { color: t.muted }]}>
           {coach.number ? `Wagen ${coach.number}` : ''}
           {coach.sector ? ` · Sektor ${coach.sector}` : ''}
@@ -277,7 +287,7 @@ export default function Minimap({ t, coach, entry, deck, onDeck, onSeatPress, se
         {counts[SEAT.TAKEN]} besetzt
       </Text>
       <Text style={[s.source, { color: t.muted }]}>
-        {PLAN_SOURCE} · Typ {plan.name.split(' - ')[0]}
+        {PLAN_SOURCE} · {plan.famLabel} · Typ {plan.name}{coach.planExact === false ? ' · ähnlicher Zugtyp' : ''}
       </Text>
     </View>
   );

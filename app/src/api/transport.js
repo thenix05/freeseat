@@ -88,6 +88,7 @@ function mapConnection(c) {
     departure,
     arrival,
     duration: parseDuration(c.duration) || ((arrival - departure + 1440) % 1440),
+    operator: journey && journey.operator ? String(journey.operator) : null,
     product: (c.products && c.products[0]) || (journey ? `${journey.category} ${journey.number || ''}`.trim() : 'Zug'),
     platform: (c.from && c.from.platform) || null,
     fromName: (c.from && c.from.station && c.from.station.name) || null,
@@ -147,6 +148,8 @@ export async function fetchFormation({ tripId, date, station }) {
       family: type === 'family',
       offers,
       lowFloor: offers.indexOf('lowFloor') > -1,
+      atEnd: !!(c.noPassageAhead || c.noPassageBehind),
+      position: c.position || i + 1,
     });
   });
   if (coaches.filter((c) => c.kind === 'seating').length < 2) {

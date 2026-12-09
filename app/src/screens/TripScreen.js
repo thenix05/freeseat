@@ -51,7 +51,7 @@ export default function TripScreen({ t, trip, live, sim }) {
   useEffect(() => {
     let cancelled = false;
     setStatus('loading');
-    setLocalOverrides([]);
+    setSeatInfo(null);
 
     async function load() {
       let list = FALLBACK_COACHES;

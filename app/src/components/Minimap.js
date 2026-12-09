@@ -1,10 +1,8 @@
 import React from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
 import { SEAT, SEAT_NAME, SEAT_GLYPH } from '../sim/engine';
+import { getPlan, PLAN_SOURCE } from '../data/seatmaps';
 import { space, radius } from '../theme';
-
-const SEAT_SIZE = 44;
-const GAP = 4;
 
 function seatColors(t, state) {
   if (state === SEAT.FREE) return { bg: t.free, fg: t.onSeat };
@@ -37,83 +35,51 @@ export function Legend({ t }) {
   );
 }
 
-/** Sitznummer im Stil der SBB: Reihe * 10 + Platz (Platz 1 und 4 am Fenster). */
-export function seatNumber(index, cols) {
-  const r = Math.floor(index / cols);
-  const p = index % cols;
-  return (r + 1) * 10 + (p + 1);
+/** Echte Sitznummer eines Sitzes im Belegungs-Array. */
+export function seatLabel(entry, deck, index) {
+  const plan = entry && entry.layout && entry.layout.planKey ? getPlan(entry.layout.planKey) : null;
+  if (plan) {
+    const seat = plan[deck === 'lower' ? 'lower' : 'upper'].seats[index];
+    if (seat) return seat.n;
+  }
+  return String(index + 1);
 }
 
-const OFFER_LABEL = {
-  bicycle: '🚲 Velo',
-  stroller: '👶 Kinderwagen',
-  wheelchair: '♿ Rollstuhl',
+/** Alte Hilfsfunktion, bleibt fuer Aufrufer ohne Plan. */
+export function seatNumber(index) {
+  return index + 1;
+}
+
+const SERVICE_ICON = {
+  BICYCLE_LOW: '🚲',
+  WHEELCHAIR: '♿',
+  MULTI_FUNCTION: 'MZ',
+  SILENCE: '🤫',
+  BUSINESS: '💼',
+  PRAM: '👶',
+  BISTRO: '☕',
+  RESTAURANT: '🍽',
 };
 
-function Door({ t, side }) {
-  return (
-    <View style={[s.door, side === 'left' ? { left: -4 } : { right: -4 }, { backgroundColor: t.accent }]} />
-  );
-}
+const inset = (u) => ({ margin: Math.max(1.5, u * 0.07) });
 
-function Fixture({ t, label, flex = 1, tone }) {
-  return (
-    <View style={[s.fixture, { flex, backgroundColor: tone || t.raised, borderColor: t.line }]}>
-      <Text style={[s.fixtureText, { color: t.muted }]} numberOfLines={2}>{label}</Text>
-    </View>
-  );
-}
-
-/** Ein Wagenende: Tueren, Treppe, Gepaeck, WC oder Mehrzweckzone, je nach Deck. */
-function CoachEnd({ t, deck, position, coach }) {
-  const offers = (coach.offers || []).filter((o) => OFFER_LABEL[o]);
-  if (deck === 'upper') {
-    return (
-      <View style={s.endRow}>
-        <Fixture t={t} label="Gepäck" />
-        <Fixture t={t} label={position === 'top' ? 'Treppe ↓' : 'Treppe ↓'} flex={1.3} />
-        <Fixture t={t} label="Gepäck" />
-      </View>
-    );
-  }
-  if (position === 'top') {
-    return (
-      <View>
-        <View style={[s.endRow, { position: 'relative' }]}>
-          <Door t={t} side="left" />
-          <Fixture t={t} label="Einstieg · Treppe ↑" flex={3} />
-          <Door t={t} side="right" />
-        </View>
-        {offers.length || coach.family ? (
-          <View style={s.endRow}>
-            <Fixture
-              t={t}
-              flex={3}
-              label={[coach.family ? '🧸 Familienbereich' : null].concat(offers.map((o) => OFFER_LABEL[o])).filter(Boolean).join(' · ')}
-            />
-          </View>
-        ) : null}
-      </View>
-    );
-  }
-  return (
-    <View style={[s.endRow, { position: 'relative' }]}>
-      <Door t={t} side="left" />
-      <Fixture t={t} label="WC" />
-      <Fixture t={t} label="Einstieg · Treppe ↑" flex={2} />
-      <Door t={t} side="right" />
-    </View>
-  );
-}
+const BACKREST = {
+  0: { borderTopWidth: 5 },
+  180: { borderBottomWidth: 5 },
+  90: { borderLeftWidth: 5 },
+  270: { borderRightWidth: 5 },
+};
 
 /**
- * Wagenplan von oben, so wie man ihn aus Reservationssystemen kennt:
- * Vis-a-vis-Gruppen mit Tisch am Fenster, Gang in der Mitte, Tueren, Treppen,
- * Gepaeckablagen und WC. Die Anordnung ist nachgezeichnet, die offene
- * Schnittstelle liefert keine echten Sitzplaene.
+ * Wagenplan von oben, hochkant: oben ist das Wagenende mit x = 0.
+ * Anordnung, Sitznummern, Tische, Tueren, Treppen, WC und Gepaeck stammen
+ * aus dem Wagenplan der SBB-Sitzplatzreservation.
  */
 export default function Minimap({ t, coach, entry, deck, onDeck, onSeatPress, selectedIndex }) {
-  if (!coach || coach.kind !== 'seating' || !entry) {
+  const { width } = useWindowDimensions();
+  const plan = entry && entry.layout && entry.layout.planKey ? getPlan(entry.layout.planKey) : null;
+
+  if (!coach || coach.kind !== 'seating' || !entry || !plan) {
     return (
       <View style={[s.plan, { backgroundColor: t.surface }]}>
         <Text style={[s.emptyTitle, { color: t.ink }]}>
@@ -126,9 +92,14 @@ export default function Minimap({ t, coach, entry, deck, onDeck, onSeatPress, se
     );
   }
 
+  const d = plan[deck === 'lower' ? 'lower' : 'upper'];
   const seats = deck === 'lower' ? entry.lower : entry.upper;
-  const [rows, cols] = deck === 'lower' ? entry.layout.lower : entry.layout.upper;
-  const leftCols = cols === 3 ? 1 : 2;
+  const u = Math.max(22, Math.min(32, Math.floor((Math.min(width, 520) - 84) / d.h)));
+  const W = d.h * u;
+  const H = d.w * u;
+
+  // Raster (x entlang, y quer) -> Bildschirm (left = y, top = x)
+  const box = (x, y, w, h) => ({ position: 'absolute', left: y * u, top: x * u, width: h * u, height: w * u });
 
   const counts = seats.reduce(
     (acc, v) => {
@@ -138,71 +109,129 @@ export default function Minimap({ t, coach, entry, deck, onDeck, onSeatPress, se
     [0, 0, 0, 0],
   );
 
-  const renderSeat = (index, facing) => {
-    const state = seats[index];
+  const areas = d.areas.map((a, i) => {
+    const key = `a${i}`;
+    switch (a.k) {
+      case 'TABLE':
+        return <View key={key} style={[box(a.x, a.y, a.w, a.h), inset(u), { backgroundColor: t.line, borderRadius: 3 }]} />;
+      case 'TABLE_RESTAURANT':
+        return <View key={key} style={[box(a.x, a.y, a.w, a.h), inset(u), { backgroundColor: t.line, borderRadius: 6 }]} />;
+      case 'TOILET_AREA':
+      case 'TOILET_WHEELCHAIR_AREA':
+        return (
+          <View key={key} style={[box(a.x, a.y, a.w, a.h), s.room, { borderColor: t.muted, backgroundColor: t.raised }]}>
+            <Text style={[s.roomText, { color: t.muted }]}>{a.k === 'TOILET_WHEELCHAIR_AREA' ? '♿ WC' : 'WC'}</Text>
+          </View>
+        );
+      case 'LUGGAGE_AREA':
+        return (
+          <View key={key} style={[box(a.x, a.y, a.w, a.h), s.room, { borderColor: t.line, backgroundColor: t.raised }]}>
+            <Text style={s.roomIcon}>🧳</Text>
+          </View>
+        );
+      case 'STAIR_AREA':
+        return (
+          <View key={key} style={[box(a.x, a.y, a.w, a.h), s.room, { borderColor: t.line, backgroundColor: t.surface }]}>
+            <Text style={[s.roomText, { color: t.muted }]}>Treppe</Text>
+          </View>
+        );
+      case 'PLAYGROUND_AREA':
+        return (
+          <View key={key} style={[box(a.x, a.y, a.w, a.h), s.room, { borderColor: t.accent, backgroundColor: t.raised }]}>
+            <Text style={[s.roomText, { color: t.ink }]}>🧸 Spielplatz</Text>
+          </View>
+        );
+      case 'DRIVER_AREA': {
+        const atTop = a.x === 0;
+        return (
+          <View
+            key={key}
+            style={[
+              box(a.x, a.y, a.w, a.h),
+              s.room,
+              { borderColor: t.muted, backgroundColor: t.surface },
+              atTop
+                ? { borderTopLeftRadius: W / 2, borderTopRightRadius: W / 2 }
+                : { borderBottomLeftRadius: W / 2, borderBottomRightRadius: W / 2 },
+            ]}
+          >
+            <Text style={[s.roomText, { color: t.muted }]}>Führerstand</Text>
+          </View>
+        );
+      }
+      case 'ENTRY_EXIT': {
+        const left = a.y === 0;
+        return (
+          <View
+            key={key}
+            style={{
+              position: 'absolute',
+              top: a.x * u,
+              height: a.w * u,
+              width: 7,
+              left: left ? -5 : undefined,
+              right: left ? undefined : -5,
+              backgroundColor: t.accent,
+              borderRadius: 3,
+            }}
+          />
+        );
+      }
+      case 'COMPARTMENT_PASSAGE':
+      case 'COMPARTMENT_PASSAGE_HIGH':
+      case 'COACH_PASSAGE':
+        return (
+          <React.Fragment key={key}>
+            <View style={[s.wall, { top: a.x * u + u / 2 - 1, left: 0, width: 3.5 * u, backgroundColor: t.muted }]} />
+            <View style={[s.wall, { top: a.x * u + u / 2 - 1, left: 6.5 * u, width: 3.5 * u, backgroundColor: t.muted }]} />
+          </React.Fragment>
+        );
+      case 'COACH_WALL_NO_PASSAGE':
+        return <View key={key} style={[s.wall, { top: a.x * u + u / 2 - 1, left: 0, width: W, backgroundColor: t.muted }]} />;
+      case 'COMPARTMENT_WALL':
+        return <View key={key} style={[s.wall, { top: a.x * u + u / 2 - 1, left: a.y * u, width: a.h * u, backgroundColor: t.muted }]} />;
+      default:
+        return null;
+    }
+  });
+
+  const bikes = d.bikes.map((b, i) => (
+    <View key={`b${i}`} style={[box(b.x, b.y, 2, 2), inset(u), s.bike, { borderColor: t.line, backgroundColor: t.raised }]}>
+      <Text style={s.roomIcon}>🚲</Text>
+    </View>
+  ));
+
+  const services = d.services
+    .filter((sv) => SERVICE_ICON[sv.k])
+    .map((sv, i) => (
+      <View key={`s${i}`} style={[box(sv.x, sv.y, 2, 2), s.service]} pointerEvents="none">
+        <Text style={[s.serviceText, { color: t.muted }]}>{SERVICE_ICON[sv.k]}</Text>
+      </View>
+    ));
+
+  const seatViews = d.seats.map((p, i) => {
+    const state = seats[i];
     const c = seatColors(t, state);
-    const number = seatNumber(index, cols);
-    const on = selectedIndex === index;
+    const on = selectedIndex === i;
     return (
       <Pressable
-        key={`s${index}`}
-        onPress={() => onSeatPress && onSeatPress(index)}
+        key={`p${p.n}`}
+        onPress={() => onSeatPress && onSeatPress(i)}
         accessibilityRole="button"
-        accessibilityLabel={`Sitz ${number}, ${SEAT_NAME[state]}`}
+        accessibilityLabel={`Sitz ${p.n}, ${SEAT_NAME[state]}`}
         style={[
+          box(p.x, p.y, 2, 2),
+          inset(u),
           s.seat,
-          { backgroundColor: c.bg },
-          facing === 'down' ? s.backTop : s.backBottom,
-          { borderColor: on ? t.ink : 'rgba(0,0,0,0.28)' },
-          on && s.seatOn,
+          { backgroundColor: c.bg, borderColor: on ? t.ink : 'rgba(0,0,0,0.32)' },
+          BACKREST[p.r] || null,
+          on && { borderWidth: 2.5 },
         ]}
       >
-        <Text style={[s.seatNo, { color: c.fg }]}>{number}</Text>
-        <Text style={[s.seatGlyph, { color: c.fg }]}>{SEAT_GLYPH[state]}</Text>
+        <Text style={[s.seatNo, { color: c.fg, fontSize: u < 26 ? 10 : 12 }]}>{p.n}</Text>
       </Pressable>
     );
-  };
-
-  const renderRow = (r, facing) => {
-    const left = [];
-    const right = [];
-    for (let p = 0; p < cols; p += 1) {
-      const cell = renderSeat(r * cols + p, facing);
-      if (p < leftCols) left.push(cell);
-      else right.push(cell);
-    }
-    return (
-      <View key={`r${r}`} style={s.seatRow}>
-        <View style={s.side}>{left}</View>
-        <View style={s.aisle}>
-          <Text style={[s.aisleText, { color: t.muted }]}>{r + 1}</Text>
-        </View>
-        <View style={s.side}>{right}</View>
-      </View>
-    );
-  };
-
-  // Je zwei Reihen bilden eine Vis-a-vis-Gruppe mit Tisch am Fenster.
-  const bays = [];
-  for (let r = 0; r < rows; r += 2) {
-    bays.push(
-      <View key={`b${r}`} style={[s.bay, { borderColor: t.line }]}>
-        {renderRow(r, 'down')}
-        {r + 1 < rows ? (
-          <View style={s.tableRow}>
-            <View style={s.side}>
-              <View style={[s.table, { backgroundColor: t.line, width: leftCols * (SEAT_SIZE + GAP) - GAP }]} />
-            </View>
-            <View style={s.aisle} />
-            <View style={s.side}>
-              <View style={[s.table, { backgroundColor: t.line, width: (cols - leftCols) * (SEAT_SIZE + GAP) - GAP }]} />
-            </View>
-          </View>
-        ) : null}
-        {r + 1 < rows ? renderRow(r + 1, 'up') : null}
-      </View>,
-    );
-  }
+  });
 
   return (
     <View style={[s.plan, { backgroundColor: t.surface }]}>
@@ -227,24 +256,28 @@ export default function Minimap({ t, coach, entry, deck, onDeck, onSeatPress, se
           })}
         </View>
         <Text style={[s.end, { color: t.muted }]}>
-          {coach.number ? `Wagen ${coach.number}` : ''}{coach.sector ? ` · Sektor ${coach.sector}` : ''}
+          {coach.number ? `Wagen ${coach.number}` : ''}
+          {coach.sector ? ` · Sektor ${coach.sector}` : ''}
         </Text>
       </View>
 
       <View style={{ alignItems: 'center' }}>
-        <Text style={[s.dir, { color: t.muted }]}>▲ Richtung Zugspitze</Text>
-        <View style={[s.body, { borderColor: t.muted, backgroundColor: t.bg }]}>
-          <View style={[s.window, s.windowLeft, { backgroundColor: t.line }]} />
-          <View style={[s.window, s.windowRight, { backgroundColor: t.line }]} />
-          <CoachEnd t={t} deck={deck} position="top" coach={coach} />
-          {bays}
-          <CoachEnd t={t} deck={deck} position="bottom" coach={coach} />
+        <View style={[s.body, { width: W + 16, borderColor: t.muted, backgroundColor: t.bg }]}>
+          <View style={{ width: W, height: H }}>
+            {areas}
+            {bikes}
+            {seatViews}
+            {services}
+          </View>
         </View>
       </View>
 
       <Text style={[s.foot, { color: t.muted }]}>
         {counts[SEAT.FREE]} frei · {counts[SEAT.BAG]} Gegenstand · {counts[SEAT.RESERVED]} reserviert ·{' '}
         {counts[SEAT.TAKEN]} besetzt
+      </Text>
+      <Text style={[s.source, { color: t.muted }]}>
+        {PLAN_SOURCE} · Typ {plan.name.split(' - ')[0]}
       </Text>
     </View>
   );
@@ -260,53 +293,22 @@ const s = StyleSheet.create({
     flexWrap: 'wrap',
     gap: space.sm,
   },
-  end: { fontSize: 10.5, fontWeight: '700', letterSpacing: 0.7 },
+  end: { fontSize: 11, fontWeight: '700', letterSpacing: 0.4 },
   seg: { flexDirection: 'row', borderWidth: 1.5, borderRadius: radius.sm, overflow: 'hidden' },
   segBtn: { minHeight: 36, paddingHorizontal: space.md, justifyContent: 'center' },
   segText: { fontSize: 13, fontWeight: '700' },
-  dir: { fontSize: 11, fontWeight: '700', marginBottom: 6, letterSpacing: 0.4 },
-  body: {
-    borderWidth: 2.5,
-    borderRadius: 26,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    position: 'relative',
-  },
-  window: { position: 'absolute', top: 70, bottom: 70, width: 3, borderRadius: 2 },
-  windowLeft: { left: 3 },
-  windowRight: { right: 3 },
-  endRow: { flexDirection: 'row', gap: 6, marginVertical: 6 },
-  fixture: {
-    minHeight: 34,
-    borderWidth: 1,
-    borderRadius: 6,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 4,
-  },
-  fixtureText: { fontSize: 10.5, fontWeight: '700', textAlign: 'center' },
-  door: { position: 'absolute', top: 6, bottom: 6, width: 6, borderRadius: 3, zIndex: 2 },
-  bay: { borderTopWidth: 1, paddingVertical: 5 },
-  seatRow: { flexDirection: 'row', alignItems: 'center' },
-  tableRow: { flexDirection: 'row', alignItems: 'center', height: 12 },
-  table: { height: 8, borderRadius: 3 },
-  side: { flexDirection: 'row', gap: GAP },
-  seat: {
-    width: SEAT_SIZE,
-    height: SEAT_SIZE,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 0,
-  },
-  backTop: { borderTopWidth: 6 },
-  backBottom: { borderBottomWidth: 6 },
-  seatOn: { transform: [{ scale: 1.08 }] },
-  seatNo: { fontSize: 11, fontWeight: '800' },
-  seatGlyph: { fontSize: 10, fontWeight: '700', marginTop: -1 },
-  aisle: { width: 30, alignItems: 'center', justifyContent: 'center' },
-  aisleText: { fontSize: 10, fontWeight: '600' },
+  body: { borderWidth: 2, borderRadius: 18, paddingHorizontal: 8, paddingVertical: 10 },
+  seat: { borderRadius: 6, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
+  seatNo: { fontWeight: '800' },
+  room: { borderWidth: 1, borderRadius: 6, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  roomText: { fontSize: 10, fontWeight: '700', textAlign: 'center' },
+  roomIcon: { fontSize: 13 },
+  bike: { borderWidth: 1, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  service: { alignItems: 'center', justifyContent: 'center' },
+  serviceText: { fontSize: 13, fontWeight: '800' },
+  wall: { position: 'absolute', height: 2, borderRadius: 1 },
   foot: { fontSize: 12.5, textAlign: 'center', marginTop: space.md },
+  source: { fontSize: 10.5, textAlign: 'center', marginTop: 4 },
   emptyTitle: { fontSize: 20, fontWeight: '700', textAlign: 'center', marginVertical: space.xl },
   emptyBody: { fontSize: 14, textAlign: 'center', marginBottom: space.xl },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: space.lg, marginBottom: space.md },

@@ -1,3 +1,4 @@
+import { getPlan, planKeyForCoach } from '../data/seatmaps';
 /**
  * Belegungsmodell.
  *
@@ -45,7 +46,17 @@ export function makeRng(seed) {
  * Sitzraster aus einem Wagen der Formation ableiten.
  * Die API nennt Typ und Klasse, aber keine Sitzzahl - das hier ist eine Annahme.
  */
-export function layoutForCoach(coach) {
+function windowFlags(layout, deck) {
+  const plan = layout.planKey ? getPlan(layout.planKey) : null;
+  if (!plan) return null;
+  return plan[deck].seats.map((p) => p.p.indexOf('W') > -1);
+}
+
+export function layoutForCoach(coach, coaches) {
+  const plan = getPlan(planKeyForCoach(coach, coaches));
+  if (plan && coach.kind === 'seating') {
+    return { upper: [plan.upper.seats.length, 1], lower: [plan.lower.seats.length, 1], planKey: plan.key };
+  }
   if (coach.kind !== 'seating') {
     return { upper: [0, 0], lower: [0, 0] };
   }
@@ -70,7 +81,7 @@ function desirability(index, cols, rng) {
  * Fuellt ein Deck so, dass genau `target` Anteil der Sitze besetzt ist.
  * Reservierte Sitze bleiben reserviert und zaehlen nicht als besetzt.
  */
-function fillDeck(rows, cols, target, rng, reservedShare) {
+function fillDeck(rows, cols, target, rng, reservedShare, windows) {
   const total = rows * cols;
   const seats = new Array(total).fill(SEAT.FREE);
 
@@ -80,7 +91,10 @@ function fillDeck(rows, cols, target, rng, reservedShare) {
 
   const open = [];
   for (let i = 0; i < total; i += 1) {
-    if (seats[i] === SEAT.FREE) open.push({ i, score: desirability(i, cols, rng) });
+    if (seats[i] === SEAT.FREE) {
+      const score = windows ? (windows[i] ? 1 : 0.55) + rng() * 0.45 : desirability(i, cols, rng);
+      open.push({ i, score });
+    }
   }
   open.sort((a, b) => b.score - a.score);
 
@@ -110,14 +124,14 @@ export function buildTrain({ coaches, seed, load2nd, load1st }) {
   const out = {};
   coaches.forEach((coach) => {
     if (coach.kind !== 'seating') return;
-    const layout = layoutForCoach(coach);
+    const layout = layoutForCoach(coach, coaches);
     const base = coach.travelClass === 1 ? load1st : load2nd;
     // Jeder Wagen weicht etwas ab, im Mittel bleibt der echte Auslastungsgrad stehen.
     const target = Math.max(0.03, Math.min(0.97, base * (0.82 + rng() * 0.36)));
     const reservedShare = coach.travelClass === 1 ? 0.07 : 0.035;
     out[coach.id] = {
-      upper: fillDeck(layout.upper[0], layout.upper[1], target, rng, reservedShare),
-      lower: fillDeck(layout.lower[0], layout.lower[1], target, rng, reservedShare),
+      upper: fillDeck(layout.upper[0], layout.upper[1], target, rng, reservedShare, windowFlags(layout, 'upper')),
+      lower: fillDeck(layout.lower[0], layout.lower[1], target, rng, reservedShare, windowFlags(layout, 'lower')),
       layout,
     };
   });

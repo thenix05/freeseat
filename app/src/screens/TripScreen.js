@@ -12,7 +12,7 @@ import {
   SEAT,
 } from '../sim/engine';
 import CoachStrip from '../components/CoachStrip';
-import Minimap, { Legend, seatNumber } from '../components/Minimap';
+import Minimap, { Legend, seatLabel } from '../components/Minimap';
 import { Skeleton, Notice } from '../components/States';
 import { space, radius } from '../theme';
 
@@ -140,8 +140,7 @@ export default function TripScreen({ t, trip, live, sim }) {
     if (!seatInfo || !entry || seatInfo.coachId !== selectedId || seatInfo.deck !== deck) return '';
     const state = (deck === 'lower' ? entry.lower : entry.upper)[seatInfo.index];
     const names = ['frei', 'besetzt', 'Gegenstand', 'reserviert'];
-    const cols = (deck === 'lower' ? entry.layout.lower : entry.layout.upper)[1];
-    const number = seatNumber(seatInfo.index, cols);
+    const number = seatLabel(entry, deck, seatInfo.index);
     const deckName = deck === 'lower' ? 'Unterdeck' : 'Oberdeck';
     return `Sitz ${number} · ${deckName}: ${names[state] || 'unbekannt'}`;
   })();

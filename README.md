@@ -1,5 +1,6 @@
 # FreeSeat
 
+Sitzplatz-Finder für Schweizer Fernverkehrszüge.
 
 ## Schnellstart unter Windows
 
@@ -13,7 +14,10 @@ iPhone und Laptop müssen im selben WLAN sein (oder der Laptop im Hotspot des iP
 Stand der App: Expo SDK 58. Beim Start wird die nächste Station zum aktuellen Standort als Abfahrtsort gesetzt, Datum und Uhrzeit stehen auf jetzt. Jede Station der Schweiz lässt sich über die Suche von transport.opendata.ch wählen.
 
 `web/FreeSeat_IC1.html` ist der frühere Web-Prototyp mit simulierten Daten (Doppelklick, läuft ohne Server).
-Sitzplatz-Finder für Schweizer Fernverkehrszüge. Zwei getrennte Projekte:
+
+## Aufbau
+
+Zwei getrennte Projekte:
 
 | Ordner | Was es ist | Start |
 |---|---|---|

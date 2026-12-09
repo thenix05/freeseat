@@ -24,6 +24,9 @@ function StationPicker({ t, label, value, exclude, onChange }) {
   const [text, setText] = useState(value);
   const [open, setOpen] = useState(false);
   const [hits, setHits] = useState([]);
+  const picked = React.useRef(false);
+  const textRef = React.useRef(value);
+  textRef.current = text;
 
   useEffect(() => { setText(value); }, [value]);
 
@@ -50,8 +53,16 @@ function StationPicker({ t, label, value, exclude, onChange }) {
       <TextInput
         value={text}
         onChangeText={(v) => { setText(v); setOpen(true); }}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => { setOpen(false); setText(value); }, 200)}
+        onFocus={() => { picked.current = false; setOpen(true); }}
+        onBlur={() => setTimeout(() => {
+          setOpen(false);
+          if (picked.current) return;
+          const typed = textRef.current.trim();
+          if (typed && typed !== value) onChange(typed);
+          else setText(value);
+        }, 400)}
+        onSubmitEditing={() => { picked.current = true; const typed = text.trim(); if (typed) onChange(typed); setOpen(false); }}
+        returnKeyType="search"
         placeholder="Station eingeben"
         placeholderTextColor={t.muted}
         autoCorrect={false}
@@ -64,7 +75,8 @@ function StationPicker({ t, label, value, exclude, onChange }) {
             {hits.map((name) => (
               <Pressable
                 key={name}
-                onPress={() => { onChange(name); setText(name); setOpen(false); }}
+                onPressIn={() => { picked.current = true; }}
+                onPress={() => { picked.current = true; onChange(name); setText(name); setOpen(false); }}
                 accessibilityRole="button"
                 style={s.option}
               >
@@ -91,6 +103,7 @@ export default function ConnectionsScreen({ t, onOpenTrip, onSourceChange }) {
   const timeValid = /^\d{2}:\d{2}$/.test(time);
 
   const [locating, setLocating] = useState(false);
+  const touched = React.useRef(false);
 
   const search = useCallback(async (override) => {
     const f = (override && override.from) || from;
@@ -117,7 +130,7 @@ export default function ConnectionsScreen({ t, onOpenTrip, onSourceChange }) {
   }, [from, to, date, time, onSourceChange]);
 
   /** Abfahrtsort = naechste Station zum aktuellen Standort. */
-  const locateMe = useCallback(async () => {
+  const locateMe = useCallback(async (manual) => {
     setLocating(true);
     try {
       const perm = await Location.requestForegroundPermissionsAsync();
@@ -125,12 +138,13 @@ export default function ConnectionsScreen({ t, onOpenTrip, onSourceChange }) {
       const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
       const name = await nearestStation(pos.coords.latitude, pos.coords.longitude);
       if (!name) throw new Error('Keine Station gefunden');
+      if (manual !== true && touched.current) return;
       const nextTo = name === to ? (name === DEFAULT_TO ? DEFAULT_FROM : DEFAULT_TO) : to;
       setFrom(name);
       setTo(nextTo);
       await search({ from: name, to: nextTo });
     } catch (e) {
-      await search();
+      if (manual === true || !touched.current) await search();
     } finally {
       setLocating(false);
     }
@@ -143,16 +157,16 @@ export default function ConnectionsScreen({ t, onOpenTrip, onSourceChange }) {
   }, []);
 
   return (
-    <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl }}>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl }}>
       <Text style={[s.h2, { color: t.ink }]}>Verbindung suchen</Text>
 
       <View style={[s.card, { backgroundColor: t.surface }]}>
         <View style={s.fields}>
-          <StationPicker t={t} label="Von" value={from} exclude={to} onChange={setFrom} />
-          <StationPicker t={t} label="Bis" value={to} exclude={from} onChange={setTo} />
+          <StationPicker t={t} label="Von" value={from} exclude={to} onChange={(v) => { touched.current = true; setFrom(v); search({ from: v, to }); }} />
+          <StationPicker t={t} label="Bis" value={to} exclude={from} onChange={(v) => { touched.current = true; setTo(v); search({ from, to: v }); }} />
         </View>
         <Pressable
-          onPress={locateMe}
+          onPress={() => locateMe(true)}
           accessibilityRole="button"
           style={[s.locate, { borderColor: t.line }]}
         >

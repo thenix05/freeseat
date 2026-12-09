@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FreeSeat Simulationssteuerung</title>
+<style>
+  :root{
+    --bg:#0E1420; --panel:#161E2C; --raised:#1A2232; --line:#2A3446;
+    --ink:#E9EDF5; --muted:#A3ADC0; --accent:#FCA311;
+    --free:#2FA868; --taken:#E8616A; --bag:#F0A92A; --res:#8A90A0;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:15px/1.45 'Segoe UI',system-ui,-apple-system,sans-serif}
+  header{border-bottom:1px solid var(--line);padding:14px 20px;display:flex;align-items:center;gap:14px}
+  h1{font-size:17px;margin:0;font-weight:700}
+  .tag{font-size:12px;color:var(--muted)}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--res);display:inline-block;margin-right:6px}
+  .dot.on{background:var(--free)}
+  main{max-width:860px;margin:0 auto;padding:20px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+  h2{font-size:14px;margin:0 0 4px;font-weight:700}
+  p.hint{margin:0 0 14px;font-size:12.5px;color:var(--muted)}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  button{font:inherit;background:var(--raised);color:var(--ink);border:1px solid var(--line);
+         border-radius:8px;padding:9px 14px;cursor:pointer;min-height:40px}
+  button:hover{border-color:var(--ink)}
+  button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+  button.warn{border-color:var(--taken);color:var(--taken)}
+  input[type=range]{flex:1;min-width:200px;accent-color:var(--accent)}
+  input[type=text],input[type=number],select{font:inherit;background:var(--raised);color:var(--ink);
+         border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:40px}
+  .val{font-variant-numeric:tabular-nums;min-width:52px;text-align:right;font-weight:700}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+  .lbl{font-size:12px;color:var(--muted);display:block;margin-bottom:4px}
+  pre{background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:12px;
+      font-size:12px;overflow:auto;max-height:230px;margin:0}
+  .sw{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+</style>
+</head>
+<body>
+<header>
+  <h1>FreeSeat Simulationssteuerung</h1>
+  <span class="tag"><span class="dot" id="dot"></span><span id="status">getrennt</span></span>
+  <span class="tag" style="margin-left:auto" id="ver"></span>
+</header>
+
+<main>
+  <div class="panel">
+    <h2>Auslastung erzwingen</h2>
+    <p class="hint">Überschreibt den echten Wert aus der Schnittstelle. Die App füllt den Zug auf genau diesen Anteil.</p>
+    <div class="row" style="margin-bottom:10px">
+      <span class="lbl" style="margin:0;min-width:74px">2. Klasse</span>
+      <input type="range" id="l2" min="0" max="100" value="65">
+      <span class="val" id="l2v">65 %</span>
+    </div>
+    <div class="row" style="margin-bottom:12px">
+      <span class="lbl" style="margin:0;min-width:74px">1. Klasse</span>
+      <input type="range" id="l1" min="0" max="100" value="40">
+      <span class="val" id="l1v">40 %</span>
+    </div>
+    <div class="row">
+      <button data-load="20">leer</button>
+      <button data-load="50">normal</button>
+      <button data-load="75">voll</button>
+      <button data-load="95">überfüllt</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Fahrt</h2>
+    <p class="hint">Haltindex. Jeder Halt erzeugt eine neue Belegung, reproduzierbar über den Seed.</p>
+    <div class="row">
+      <button id="prev">Halt zurück</button>
+      <button id="next">Halt weiter</button>
+      <span class="val" id="stop">0</span>
+      <button id="play">Automatisch</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Zustand der App</h2>
+    <p class="hint">Zwingt die Fahrtansicht in einen der vier Zustände. Für Abnahme und Demo.</p>
+    <div class="row" id="states">
+      <button data-state="loaded" class="on">geladen</button>
+      <button data-state="loading">lädt</button>
+      <button data-state="empty">leer</button>
+      <button data-state="error">Fehler</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Einzelnen Sitz setzen</h2>
+    <p class="hint">Wagen-ID wie in der App (live: c0, c1 … / nachgebildet: f1, f2 …), Deck und Sitzindex ab 0.</p>
+    <div class="grid" style="margin-bottom:12px">
+      <div><span class="lbl">Wagen-ID</span><input type="text" id="coach" value="f4" style="width:100%"></div>
+      <div><span class="lbl">Deck</span><select id="deck" style="width:100%"><option value="upper">Oberdeck</option><option value="lower">Unterdeck</option></select></div>
+      <div><span class="lbl">Sitzindex</span><input type="number" id="idx" value="0" min="0" style="width:100%"></div>
+      <div><span class="lbl">Zustand</span><select id="st" style="width:100%">
+        <option value="0">frei</option><option value="1">besetzt</option>
+        <option value="2">Gegenstand</option><option value="3">reserviert</option></select></div>
+    </div>
+    <div class="row">
+      <button id="setSeat">Sitz setzen</button>
+      <button id="clearSeats">Alle Sitzvorgaben löschen</button>
+    </div>
+    <p class="hint" style="margin-top:12px">
+      <span class="sw" style="background:var(--free)"></span>frei
+      <span class="sw" style="background:var(--taken);margin-left:12px"></span>besetzt
+      <span class="sw" style="background:var(--bag);margin-left:12px"></span>Gegenstand
+      <span class="sw" style="background:var(--res);margin-left:12px"></span>reserviert
+    </p>
+  </div>
+
+  <div class="panel">
+    <h2>Steuerung abgeben</h2>
+    <p class="hint">Die App kehrt sofort zu den echten Daten zurück.</p>
+    <button id="release" class="warn">Steuerung abgeben</button>
+  </div>
+
+  <div class="panel">
+    <h2>Was die App gerade abruft</h2>
+    <pre id="dump">…</pre>
+  </div>
+</main>
+
+<script>
+(function(){
+  "use strict";
+  var timer=null, auto=null;
+
+  function post(body){
+    return fetch("/api/command",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(body)}).then(function(r){return r.json()}).then(render);
+  }
+  function render(s){
+    document.getElementById("dump").textContent=JSON.stringify(s,null,2);
+    document.getElementById("ver").textContent="Version "+s.version;
+    document.getElementById("stop").textContent=s.stopIndex;
+    var on=s.active;
+    document.getElementById("dot").className="dot"+(on?" on":"");
+    document.getElementById("status").textContent=on?"steuert die App":"App läuft auf echten Daten";
+    if(s.load2nd!=null){
+      document.getElementById("l2").value=Math.round(s.load2nd*100);
+      document.getElementById("l2v").textContent=Math.round(s.load2nd*100)+" %";
+    }
+    if(s.load1st!=null){
+      document.getElementById("l1").value=Math.round(s.load1st*100);
+      document.getElementById("l1v").textContent=Math.round(s.load1st*100)+" %";
+    }
+    var want=s.appState||"loaded";
+    [].forEach.call(document.querySelectorAll("#states button"),function(b){
+      b.classList.toggle("on", b.getAttribute("data-state")===want);
+    });
+  }
+  function pull(){ fetch("/api/state").then(function(r){return r.json()}).then(render).catch(function(){}) }
+
+  function sendLoad(){
+    clearTimeout(timer);
+    timer=setTimeout(function(){
+      post({type:"setLoad",
+        load2nd:Number(document.getElementById("l2").value)/100,
+        load1st:Number(document.getElementById("l1").value)/100});
+    },120);
+  }
+  ["l2","l1"].forEach(function(id){
+    document.getElementById(id).oninput=function(){
+      document.getElementById(id+"v").textContent=this.value+" %";
+      sendLoad();
+    };
+  });
+  [].forEach.call(document.querySelectorAll("[data-load]"),function(b){
+    b.onclick=function(){
+      var v=Number(b.getAttribute("data-load"));
+      document.getElementById("l2").value=v;
+      document.getElementById("l2v").textContent=v+" %";
+      document.getElementById("l1").value=Math.round(v*0.6);
+      document.getElementById("l1v").textContent=Math.round(v*0.6)+" %";
+      sendLoad();
+    };
+  });
+  document.getElementById("next").onclick=function(){ post({type:"nextStop"}) };
+  document.getElementById("prev").onclick=function(){ post({type:"prevStop"}) };
+  document.getElementById("play").onclick=function(){
+    if(auto){ clearInterval(auto); auto=null; this.classList.remove("on"); return }
+    this.classList.add("on");
+    auto=setInterval(function(){ post({type:"nextStop"}) },3000);
+  };
+  [].forEach.call(document.querySelectorAll("#states button"),function(b){
+    b.onclick=function(){ post({type:"setAppState",appState:b.getAttribute("data-state")}) };
+  });
+  document.getElementById("setSeat").onclick=function(){
+    post({type:"setSeat",
+      coachId:document.getElementById("coach").value.trim(),
+      deck:document.getElementById("deck").value,
+      index:document.getElementById("idx").value,
+      state:document.getElementById("st").value});
+  };
+  document.getElementById("clearSeats").onclick=function(){ post({type:"clearSeats"}) };
+  document.getElementById("release").onclick=function(){
+    if(auto){ clearInterval(auto); auto=null; document.getElementById("play").classList.remove("on") }
+    fetch("/api/release",{method:"POST"}).then(function(r){return r.json()}).then(render);
+  };
+
+  pull();
+  setInterval(pull,2000);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "FreeSeat",
+    "slug": "freeseat",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "scheme": "freeseat",
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "FreeSeat nutzt deinen Standort, um die nächste Station als Abfahrtsort vorzuschlagen."
+      }
+    },
+    "android": {
+      "edgeToEdgeEnabled": true
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "FreeSeat nutzt deinen Standort, um die nächste Station als Abfahrtsort vorzuschlagen."
+        }
+      ]
+    ]
+  }
+}

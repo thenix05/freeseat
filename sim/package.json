@@ -1,0 +1,9 @@
+{
+  "name": "freeseat-sim",
+  "version": "1.0.0",
+  "description": "Simulations-Steuereinheit fuer FreeSeat. Laeuft getrennt von der App, ohne Abhaengigkeiten.",
+  "private": true,
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}

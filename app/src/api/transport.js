@@ -112,7 +112,6 @@ export async function fetchConnections({ from, to, date, time, limit = 6 }) {
     const mapped = mapConnection(c);
     if (mapped) list.push(mapped);
   });
-  if (!list.length) throw new Error('Keine Verbindungen gefunden');
   return list;
 }
 
@@ -152,7 +151,7 @@ export async function fetchFormation({ tripId, date }) {
 export async function searchStations(text) {
   const json = await get('/locations', { query: text, type: 'station' });
   return (json.stations || [])
-    .filter((s) => s && s.name && s.id)
+    .filter((s) => s && s.name && s.id && s.icon === 'train')
     .slice(0, 8)
     .map((s) => s.name);
 }
@@ -160,6 +159,6 @@ export async function searchStations(text) {
 /** Naechste Station zu einer Position. Achtung: bei dieser API ist x = Breite, y = Laenge. */
 export async function nearestStation(lat, lon) {
   const json = await get('/locations', { x: lat, y: lon, type: 'station' });
-  const list = (json.stations || []).filter((s) => s && s.name && s.id);
+  const list = (json.stations || []).filter((s) => s && s.name && s.id && s.icon === 'train');
   return list.length ? list[0].name : null;
 }

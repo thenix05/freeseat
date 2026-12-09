@@ -24,6 +24,7 @@ function StationPicker({ t, label, value, exclude, onChange }) {
   const [text, setText] = useState(value);
   const [open, setOpen] = useState(false);
   const [hits, setHits] = useState([]);
+  const [noHit, setNoHit] = useState(false);
   const picked = React.useRef(false);
   const textRef = React.useRef(value);
   textRef.current = text;
@@ -33,12 +34,16 @@ function StationPicker({ t, label, value, exclude, onChange }) {
   useEffect(() => {
     if (!open) return undefined;
     const q = text.trim();
-    if (q.length < 2) { setHits([]); return undefined; }
+    if (q.length < 2) { setHits([]); setNoHit(false); return undefined; }
     let alive = true;
     const timer = setTimeout(async () => {
       try {
         const list = await searchStations(q);
-        if (alive) setHits(list.filter((n) => n !== exclude));
+        if (alive) {
+          const filtered = list.filter((n) => n !== exclude);
+          setHits(filtered);
+          setNoHit(filtered.length === 0);
+        }
       } catch (e) {
         const low = q.toLowerCase();
         if (alive) setHits(STATIONS.map((st) => st.name).filter((n) => n !== exclude && n.toLowerCase().includes(low)));
@@ -84,6 +89,13 @@ function StationPicker({ t, label, value, exclude, onChange }) {
               </Pressable>
             ))}
           </ScrollView>
+        </View>
+      ) : null}
+      {open && noHit ? (
+        <View style={[s.dropdown, { backgroundColor: t.raised, borderColor: t.line, padding: 12 }]}>
+          <Text style={{ color: t.muted, fontSize: 14 }}>
+            Kein Bahnhof gefunden. FreeSeat zeigt nur Züge – wähle den nächsten Bahnhof (z. B. Uzwil statt Niederuzwil).
+          </Text>
         </View>
       ) : null}
     </View>

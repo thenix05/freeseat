@@ -31,7 +31,8 @@ export default function TripScreen({ t, trip, live, sim }) {
   const [status, setStatus] = useState('loading');
   const [selectedId, setSelectedId] = useState(null);
   const [deck, setDeck] = useState('upper');
-  const [localOverrides, setLocalOverrides] = useState([]);
+  const [localOverrides] = useState([]);
+  const [seatInfo, setSeatInfo] = useState(null);
 
   // Vorgaben der Steuereinheit haben Vorrang, sonst der echte Auslastungswert.
   const stopIndex = sim && sim.stopIndex != null ? sim.stopIndex : 0;
@@ -130,16 +131,20 @@ export default function TripScreen({ t, trip, live, sim }) {
   const selected = coaches.find((c) => c.id === selectedId) || null;
   const entry = selectedId ? train[selectedId] : null;
 
-  const cycleSeat = (index) => {
+  /** Sitz antippen zeigt nur seinen Zustand an, aendern kann man ihn nicht. */
+  const showSeat = (index) => {
     if (!selectedId || !entry) return;
-    const current = (deck === 'lower' ? entry.lower : entry.upper)[index];
-    const next = (current + 1) % 4;
-    setLocalOverrides((prev) =>
-      prev
-        .filter((o) => !(o.coachId === selectedId && o.deck === deck && o.index === index))
-        .concat([{ coachId: selectedId, deck, index, state: next }]),
-    );
+    setSeatInfo({ coachId: selectedId, deck, index });
   };
+  const seatLine = (() => {
+    if (!seatInfo || !entry || seatInfo.coachId !== selectedId || seatInfo.deck !== deck) return '';
+    const state = (deck === 'lower' ? entry.lower : entry.upper)[seatInfo.index];
+    const names = ['frei', 'besetzt', 'Gegenstand', 'reserviert'];
+    const cols = (deck === 'lower' ? entry.layout.lower : entry.layout.upper)[1];
+    const number = (Math.floor(seatInfo.index / cols) + 1) * 10 + (seatInfo.index % cols) + 1;
+    const deckName = deck === 'lower' ? 'Unterdeck' : 'Oberdeck';
+    return `Sitz ${number} · ${deckName}: ${names[state] || 'unbekannt'}`;
+  })();
 
   return (
     <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl }}>
@@ -209,8 +214,12 @@ export default function TripScreen({ t, trip, live, sim }) {
         entry={entry}
         deck={deck}
         onDeck={setDeck}
-        onSeatPress={cycleSeat}
+        onSeatPress={showSeat}
       />
+
+      {seatLine ? (
+        <Text style={{ color: t.ink, fontSize: 15, fontWeight: '600', marginTop: space.md }}>{seatLine}</Text>
+      ) : null}
 
       <Text style={[s.source, { color: t.muted }]}>
         {load2nd.real

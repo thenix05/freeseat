@@ -13,6 +13,7 @@ import {
 import ConnectionsScreen from './src/screens/ConnectionsScreen';
 import TripScreen from './src/screens/TripScreen';
 import { startSimWatch } from './src/sim/remote';
+import { subscribeLive, isFresh } from './src/sim/live';
 import { light, dark, space, TAP } from './src/theme';
 
 /**
@@ -28,6 +29,8 @@ export default function App() {
   const [tripLive, setTripLive] = useState(false);
   const [sourceLive, setSourceLive] = useState(null);
   const [sim, setSim] = useState(null);
+  const [liveMsg, setLiveMsg] = useState(null);
+  const [, setTick] = useState(0);
 
   // Steuereinheit beobachten. Laeuft keine, bleibt sim null und die App merkt nichts.
   useEffect(() => {
@@ -38,6 +41,21 @@ export default function App() {
     }
     return startSimWatch(setSim);
   }, []);
+
+  // Live-Kamera fuer alle Handys (ntfy.sh). Nicht auf der Demo-Seite des Laptops, die hat ihre eigene Verbindung.
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const { hostname, pathname } = window.location;
+      if (/^(localhost|127\.0\.0\.1)$/.test(hostname) && /^\/freeseat/.test(pathname)) return undefined;
+    }
+    const stop = subscribeLive(setLiveMsg);
+    const iv = setInterval(() => setTick((x) => x + 1), 10000);
+    return () => {
+      stop();
+      clearInterval(iv);
+    };
+  }, []);
+  const liveCam = !sim && isFresh(liveMsg) ? liveMsg : null;
 
   const goBack = useCallback(() => {
     if (screen === 'trip') {
@@ -82,23 +100,23 @@ export default function App() {
 
         <View style={s.spacer} />
 
-        {sim || sourceLive !== null ? (
+        {sim || liveCam || sourceLive !== null ? (
           <View style={s.badge}>
             <View
-              style={[s.dot, { backgroundColor: sim ? t.accent : sourceLive ? t.free : t.bag }]}
+              style={[s.dot, { backgroundColor: sim || liveCam ? t.accent : sourceLive ? t.free : t.bag }]}
               accessible={false}
             />
             <Text style={[s.badgeText, { color: t.muted }]}>
-              {sim ? (sim.cameraServer ? 'Kamera verbunden' : 'Steuerung') : sourceLive ? 'Fahrplan live' : 'Offline'}
+              {sim ? (sim.cameraServer ? 'Kamera verbunden' : 'Steuerung') : liveCam ? 'Kamera live' : sourceLive ? 'Fahrplan live' : 'Offline'}
             </Text>
           </View>
         ) : null}
       </View>
 
       {screen === 'list' ? (
-        <ConnectionsScreen t={t} onOpenTrip={openTrip} onSourceChange={setSourceLive} />
+        <ConnectionsScreen t={t} onOpenTrip={openTrip} onSourceChange={setSourceLive} liveCam={liveCam} />
       ) : (
-        <TripScreen t={t} trip={trip} live={tripLive} sim={sim} />
+        <TripScreen t={t} trip={trip} live={tripLive} sim={sim} liveCam={liveCam} />
       )}
     </SafeAreaView>
   );

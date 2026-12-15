@@ -17,10 +17,11 @@ import CoachStrip from '../components/CoachStrip';
 import Minimap, { seatLabel, seatColors } from '../components/Minimap';
 import { familyForTrip, isExactFamily, getPlan } from '../data/seatmaps';
 import { SIM_URL } from '../config';
+import { tripKey } from '../sim/live';
 import { Skeleton, Notice } from '../components/States';
 import { space, radius } from '../theme';
 
-export default function TripScreen({ t, trip, live, sim }) {
+export default function TripScreen({ t, trip, live, sim, liveCam }) {
   const [coaches, setCoaches] = useState(FALLBACK_COACHES);
   const [formationLive, setFormationLive] = useState(false);
   const [status, setStatus] = useState('loading');
@@ -93,35 +94,57 @@ export default function TripScreen({ t, trip, live, sim }) {
     return applyOverrides(base, simOverrides.concat(localOverrides));
   }, [coaches, trip, stopIndex, load2nd, load1st, sim, localOverrides]);
 
-  // Deckenkamera (PyBullet-Simulation auf dem Laptop): erfasst genau einen Wagen, den gewaehlten.
+  // Kamera (PyBullet-Simulation): lokal auf dem Laptop (sim) oder ueber ntfy.sh auf allen Handys (liveCam).
+  const tKey = tripKey(trip);
   const camServer = !!(sim && sim.cameraServer);
+  const remote = !camServer && liveCam && liveCam.trip === tKey ? liveCam : null;
+  const cam = camServer && sim.camera
+    ? { planKey: sim.camera.planKey, deck: sim.camera.deck, seats: sim.camera.seats, res: sim.camera.res || {}, time: sim.camera.time, cameras: sim.camera.cameras }
+    : remote
+      ? { planKey: remote.k, deck: remote.d, seats: remote.s, res: remote.r || {}, cameras: remote.cams,
+          time: new Date(remote.ts * 1000).toTimeString().slice(0, 8), coach: remote.coach, halt: remote.halt }
+      : null;
+
+  // Auf den Handys: den Wagen mit der Kamera automatisch zeigen
+  useEffect(() => {
+    if (!remote || userPicked) return;
+    const c = coaches.find((x) => x.number != null && String(x.number) === String(remote.coach));
+    if (c && c.id !== selectedId) {
+      setSelectedId(c.id);
+      setDeck(remote.d === 'lower' ? 'lower' : 'upper');
+    }
+  }, [remote && remote.coach, remote && remote.d, coaches, userPicked, selectedId]);
+
   const camView = useMemo(() => {
-    if (!camServer || !selectedId || !trainBase[selectedId]) return null;
+    if (!(camServer || remote) || !selectedId || !trainBase[selectedId]) return null;
     const plan = getPlan(trainBase[selectedId].layout && trainBase[selectedId].layout.planKey);
     if (!plan) return null;
     const d = deck === 'upper' && plan.upper ? 'upper' : 'lower';
     const coach = coaches.find((c) => c.id === selectedId);
-    return { plan, deck: d, label: coach && coach.number ? `Wagen ${coach.number}` : 'Wagen' };
-  }, [camServer, selectedId, deck, trainBase, coaches]);
+    return { plan, deck: d, number: coach ? coach.number : null, label: coach && coach.number ? `Wagen ${coach.number}` : 'Wagen' };
+  }, [camServer, remote, selectedId, deck, trainBase, coaches]);
 
   useEffect(() => {
-    if (!camView) return;
+    if (!camView || !camServer) return;
     const geo = camView.plan[camView.deck];
     const body = {
       planKey: camView.plan.key,
       deck: camView.deck,
       label: camView.label,
+      coach: camView.number,
       name: camView.plan.name,
+      tripKey: tKey,
+      trip,
       w: geo.w,
       h: geo.h,
       seats: geo.seats.map((x) => ({ n: x.n, x: x.x, y: x.y, r: x.r, c: x.c })),
     };
     fetch(`${SIM_URL}/api/view`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [camView ? `${camView.plan.key}|${camView.deck}|${camView.label}|${sim && sim.cameraBoot}` : '']);
+  }, [camView && camServer ? `${camView.plan.key}|${camView.deck}|${camView.label}|${tKey}|${sim && sim.cameraBoot}` : '']);
 
-  const cam = sim && sim.camera ? sim.camera : null;
-  const camActive = !!(cam && camView && cam.planKey === camView.plan.key && cam.deck === camView.deck && cam.seats);
+  const camActive = !!(cam && camView && cam.planKey === camView.plan.key && cam.deck === camView.deck && cam.seats
+    && (!remote || String(camView.number) === String(remote.coach)));
   const train = useMemo(() => {
     if (!camActive) return trainBase;
     const copy = { ...trainBase };
@@ -130,8 +153,7 @@ export default function TripScreen({ t, trip, live, sim }) {
     camView.plan[camView.deck].seats.forEach((seat, i) => {
       const v = cam.seats[seat.n];
       if (v == null || i >= arr.length) return;
-      if (v === SEAT.FREE && arr[i] === SEAT.RESERVED) return; // Reservation kommt nicht von der Kamera
-      arr[i] = v;
+      arr[i] = v;   // 0 frei, 1 besetzt, 2 Gegenstand, 3 reserviert (Reservation kommt aus dem Reservationssystem)
     });
     copy[selectedId] = { ...e, upper: camView.deck === 'upper' ? arr : e.upper, lower: camView.deck === 'lower' ? arr : e.lower };
     return copy;
@@ -142,11 +164,11 @@ export default function TripScreen({ t, trip, live, sim }) {
 
   // Standardmaessig den empfohlenen Wagen zeigen, bis man selbst einen waehlt.
   useEffect(() => {
-    if (!userPicked && best && best.coach.id !== selectedId && !(camServer && selectedId)) {
+    if (!userPicked && best && best.coach.id !== selectedId && !(camServer && selectedId) && !remote) {
       setSelectedId(best.coach.id);
       setDeck(best.deck === 'single' ? 'lower' : best.deck);
     }
-  }, [best, userPicked, selectedId, camServer]);
+  }, [best, userPicked, selectedId, camServer, remote]);
 
   const pickCoach = (id) => {
     setUserPicked(true);
@@ -203,7 +225,8 @@ export default function TripScreen({ t, trip, live, sim }) {
     const number = seatLabel(entry, deck, seatInfo.index);
     const single = !entry.upper || entry.upper.length === 0;
     const deckName = deck === 'lower' ? 'Unterdeck' : 'Oberdeck';
-    return `Sitz ${number}${single ? '' : ` · ${deckName}`}: ${names[state] || 'unbekannt'}`;
+    const res = camActive && cam.res ? cam.res[number] : null;
+    return `Sitz ${number}${single ? '' : ` · ${deckName}`}: ${names[state] || 'unbekannt'}${res ? ` · reserviert ${res}` : ''}`;
   })();
 
   const bestPos = (() => {
@@ -335,7 +358,7 @@ export default function TripScreen({ t, trip, live, sim }) {
         <View style={[s.camNote, { borderColor: t.accent }]}>
           <View style={[s.camDot, { backgroundColor: t.free }]} />
           <Text style={[s.camNoteText, { color: t.ink }]}>
-            Kamera live: {camView.label} wird von {cam.cameras || 'den'} Sicherheitskameras erfasst, Stand {cam.time || ''}. Eine KI erkennt im Zug Person oder Gegenstand, gesendet wird nur der Status. (Simulation in PyBullet)
+            Kamera live: {camView.label} wird von {cam.cameras || 'den'} Sicherheitskameras erfasst, Stand {cam.time || ''}{cam.halt ? `, Halt ${cam.halt}` : ''}. Eine KI erkennt im Zug Person oder Gegenstand, gesendet wird nur der Status. Reservationen mit Strecke: Sitz antippen. (Simulation in PyBullet)
           </Text>
         </View>
       ) : (

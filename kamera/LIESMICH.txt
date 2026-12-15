@@ -19,6 +19,16 @@ Starten
 4. In der App rechts (im Handy) eine Verbindung suchen, z. B. Zuerich HB -> St. Gallen, IC 1, und oeffnen.
    Der Wagen aus der App wird in PyBullet aufgebaut. In der App steht "Kamera verbunden".
 
+Handys live
+- Wer https://thenix05.github.io/freeseat/ offen hat (QR-Code), sieht oben "LIVE-DEMO" -> antippen.
+  Aenderungen (Person, Rucksack, Halt) kommen nach wenigen Sekunden auf allen Handys an.
+- Laeuft ueber ntfy.sh (max. ca. 250 Nachrichten pro Tag) - darum nicht stundenlang laufen lassen.
+- Oben rechts auf der Demo-Seite steht "Handys: live (N gesendet)".
+
+Reservationen
+- Graue Sitze mit Strecke (z. B. "Winterthur - Wil SG") kommen aus dem Reservationssystem.
+- Mit "Halt" faehrt der Zug zum naechsten Bahnhof: Reservationen beginnen/enden.
+
 Bedienung (auf der Demo-Seite)
 - Klick auf einen Sitz im Kamerabild:  frei -> Person -> Rucksack -> frei
   -> die App zeigt die Aenderung nach ca. 1-2 Sekunden (im Handy zum Sitzplan scrollen)

@@ -33,6 +33,19 @@ Das kleine PyBullet-Fenster bleibt dahinter offen. Nicht minimieren: Es berechne
 
 Unter macOS und Linux geht es genauso, mit `pip install pybullet numpy opencv-python` und `python3 kamera_sim.py`.
 
+## Handys live (QR-Code)
+
+Wer die FreeSeat-Webseite <https://thenix05.github.io/freeseat/> offen hat (z. B. über den QR-Code), sieht die Kamera live mit:
+- Oben in der Verbindungsliste erscheint «LIVE-DEMO · Kamera im Zug». Antippen öffnet genau den Zug und Wagen, den die Kamera zeigt.
+- Jede Änderung, z. B. Person hinsetzen, Rucksack hinlegen oder Halt, erscheint nach wenigen Sekunden auf allen Handys.
+- Wird die Simulation beendet, fallen die Handys nach spätestens etwa 2.5 Minuten auf die normale Simulation zurück.
+
+Der Weg führt über den kostenlosen Dienst ntfy.sh (Kanal `freeseat-g15-live`). Der erlaubt etwa 250 Nachrichten pro Tag. Darum sendet die Simulation nur bei Änderungen, höchstens alle 4 Sekunden, und sonst alle 75 Sekunden ein Lebenszeichen. Eigener Kanal: `--topic meinname`, dann die Handys mit `https://thenix05.github.io/freeseat/?live=meinname` öffnen. Ohne Handys: `--kein-handy`.
+
+## Reservationen
+
+Etwa 8 % der Sitze sind für eine Teilstrecke reserviert, z. B. «Winterthur – Wil SG». Die Halte kommen aus der Fahrt, die man in der App geöffnet hat. Im 3D-Wagen steht die Reservation über der Lehne. Im Kamerabild und in der App ist der Sitz grau mit Strecke: In der App den Sitz antippen. Ist eine Reservation gerade aktiv und der Sitz leer, gilt er als «reserviert». Bei jedem Halt beginnen und enden Reservationen, und die Reservierenden steigen ein und aus.
+
 ## Bedienung
 
 | Was | Wie |

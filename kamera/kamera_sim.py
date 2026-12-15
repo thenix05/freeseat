@@ -44,7 +44,9 @@ CAM_Z = 2.25            # Kamerahoehe (Decke)
 TH_PERSON = 0.92
 TH_OBJECT = 0.52
 FREE, TAKEN, BAG = 0, 1, 2
-STOPS = ["Winterthur", "Wil SG", "Uzwil", "Flawil", "Gossau SG", "St. Gallen", "Zuerich Flughafen", "Zuerich HB"]
+STOPS = ["Zürich HB", "Zürich Flughafen", "Winterthur", "Wil SG", "Uzwil", "Gossau SG", "St. Gallen"]
+RESERVED = 3
+NTFY_DEFAULT = "freeseat-g15-live"
 
 # ----------------------------------------------------------------------------------------------
 # Gemeinsamer Zustand fuer den Webserver
@@ -127,6 +129,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Location", "/demo" if path == "/" else "/freeseat/?sim=1")
             self.end_headers()
             return
+        if path == "/api/live":
+            return self._json(200, {"status": LIVE.status(), "payload": LIVE.last_payload})
         if path == "/api/demo":
             with LOCK:
                 d = dict(SHARED["demo"])
@@ -201,8 +205,15 @@ class Handler(BaseHTTPRequestHandler):
         self._json(404, {"error": "unbekannt"})
 
 
+class QuietServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        pass   # abgebrochene Verbindungen (Browser laedt neu) nicht melden
+
+
 def start_server(port):
-    srv = ThreadingHTTPServer(("0.0.0.0", port), Handler)
+    srv = QuietServer(("0.0.0.0", port), Handler)
     th = threading.Thread(target=srv.serve_forever, daemon=True)
     th.start()
     return srv
@@ -247,6 +258,13 @@ class Seat:
         self.bag = None         # Gegenstand
         self.detected = FREE
         self.visible = False
+        self.res = None          # Reservation (von_index, bis_index) auf der Strecke
+        self.res_text = None
+
+
+def ascii_de(t):
+    return (str(t).replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("Ä", "Ae")
+            .replace("Ö", "Oe").replace("Ü", "Ue").replace("é", "e").replace("è", "e").replace("à", "a"))
 
 
 # ----------------------------------------------------------------------------------------------
@@ -301,6 +319,7 @@ class Person:
         self.leaving = False
         self.bag_seat = None
         self.want_bag = False
+        self.res_until = None
 
     @staticmethod
     def get():
@@ -348,6 +367,9 @@ class Coach:
     def __init__(self, view, gui):
         self.view = view
         self.gui = gui
+        stops = [x.get("name") for x in ((view.get("trip") or {}).get("stops") or []) if x.get("name")]
+        self.stops = stops if len(stops) >= 2 else list(STOPS)
+        self.cur = 0
         p.resetSimulation()
         if gui:
             p.removeAllUserDebugItems()
@@ -369,6 +391,7 @@ class Coach:
         for _ in range(len(self.seats) // 2 + 6):
             BAG_POOL.append(new_bag())
         self.persons = []
+        self.make_reservations()
         self.cams = self._cameras()
 
     def _build(self):
@@ -411,9 +434,78 @@ class Coach:
             s.cam = min(range(n), key=lambda k: abs(cams[k]["x"] - s.cx))
         return cams
 
+    # --- Reservationen ----------------------------------------------------------------------
+    def make_reservations(self):
+        n = len(self.stops)
+        for st in self.seats:
+            st.res = None
+        if n < 2 or not self.seats:
+            return
+        k = max(2, int(len(self.seats) * 0.08))
+        for st in random.sample(self.seats, min(k, len(self.seats))):
+            a = random.randint(0, n - 2)
+            b = random.randint(a + 1, n - 1)
+            st.res = (a, b)
+        self.draw_reservations()
+
+    def res_label(self, st):
+        a, b = st.res
+        return f"{self.stops[a]} – {self.stops[b]}"
+
+    def res_active(self, st):
+        return st.res is not None and st.res[0] <= self.cur < st.res[1]
+
+    def res_open(self, st):
+        return st.res is not None and self.cur < st.res[1]
+
+    def draw_reservations(self):
+        if not self.gui:
+            return
+        for st in self.seats:
+            for it in getattr(st, "res_items", None) or []:
+                try:
+                    p.removeUserDebugItem(it)
+                except Exception:
+                    pass
+            st.res_items = []
+            if getattr(st, "res_body", None) is not None:
+                p.resetBasePositionAndOrientation(st.res_body, HIDE, [0, 0, 0, 1])
+            if not self.res_open(st):
+                continue
+            bx = st.cx - st.fx * 0.27
+            by = st.cy - st.fy * 0.27
+            if getattr(st, "res_body", None) is None:
+                st.res_body = p.createMultiBody(0, -1, p.createVisualShape(p.GEOM_BOX, halfExtents=[0.05, 0.12, 0.06],
+                                                rgbaColor=(0.92, 0.92, 0.95, 1)), basePosition=HIDE)
+            yaw = 0.0 if st.fx else math.pi / 2
+            p.resetBasePositionAndOrientation(st.res_body, [bx, by, BACK_TOP + 0.05], p.getQuaternionFromEuler([0, 0, yaw]))
+            col = [0.35, 0.37, 0.42] if self.res_active(st) else [0.55, 0.57, 0.6]
+            txt = ascii_de(f"R {st.n}: {self.res_label(st)}")
+            st.res_items.append(p.addUserDebugText(txt, [bx, by, BACK_TOP + 0.22], textColorRGB=col, textSize=1.1))
+
+    def next_stop(self, bags):
+        """Naechster Halt: Reservationen beginnen/enden, Leute steigen aus und ein."""
+        self.cur += 1
+        if self.cur >= len(self.stops):
+            self.cur = 0
+            self.make_reservations()
+        # Reservierende steigen am Ende ihrer Reservation aus
+        for per in list(self.persons):
+            if getattr(per, "res_until", None) is not None and per.res_until <= self.cur and per.sitting and not per.leaving:
+                self.send_away(per)
+        n = len(self.seats)
+        self.alight(random.randint(max(1, int(n * 0.06)), max(2, int(n * 0.16))))
+        # Reservierende steigen am Anfang ihrer Reservation ein (meistens)
+        for st in self.seats:
+            if st.res and st.res[0] == self.cur and not st.occupant and not st.bag and random.random() < 0.7:
+                per = self.walk_to(st, False)
+                per.res_until = st.res[1]
+        self.board(random.randint(max(1, int(n * 0.06)), max(2, int(n * 0.18))), bags)
+        self.draw_reservations()
+
     # --- Fahrgaeste -------------------------------------------------------------------------
     def free_seats(self):
-        taken = {id(s) for s in self.seats if s.occupant or s.bag}
+        taken = {id(s) for s in self.seats if s.occupant or s.bag or self.res_open(s)}
         return [s for s in self.seats if id(s) not in taken]
 
     def neighbour(self, s):
@@ -443,6 +535,10 @@ class Coach:
         for s in free[: int(len(self.seats) * share)]:
             if not s.occupant and not s.bag:
                 self.seat_now(s, bags)
+        for s in self.seats:
+            if self.res_active(s) and not s.occupant and random.random() < 0.6:
+                self.seat_now(s, False)
+                s.occupant.res_until = s.res[1]
 
     def board(self, k, bags):
         for _ in range(k):
@@ -451,19 +547,28 @@ class Coach:
                 return
             window = [s for s in free if abs(s.cy - self.aisle) > 0.75]
             s = random.choice(window if window and random.random() < 0.7 else free)
-            per = Person.get()
-            door = min(self.doors, key=lambda d: abs(d - s.cx))
-            per.place(door, self.aisle, False)
-            per.path = [(s.cx, self.aisle, False), (s.px, s.py, True)]
-            per.seat = s
-            s.occupant = per   # Platz reserviert fuer die Person, Kamera sieht ihn erst wenn sie sitzt
-            per.want_bag = bags and random.random() < 0.28
-            self.persons.append(per)
+            self.walk_to(s, bags)
+
+    def walk_to(self, s, bags):
+        per = Person.get()
+        door = min(self.doors, key=lambda d: abs(d - s.cx))
+        per.place(door, self.aisle, False)
+        per.path = [(s.cx, self.aisle, False), (s.px, s.py, True)]
+        per.seat = s
+        s.occupant = per   # Platz gehoert der Person, die Kamera sieht ihn erst wenn sie sitzt
+        per.want_bag = bags and random.random() < 0.28
+        per.res_until = None
+        self.persons.append(per)
+        return per
 
     def alight(self, k):
-        seated = [q for q in self.persons if q.sitting and not q.leaving]
+        seated = [q for q in self.persons if q.sitting and not q.leaving and getattr(q, "res_until", None) is None]
         random.shuffle(seated)
         for per in seated[:k]:
+            self.send_away(per)
+
+    def send_away(self, per):
+        if True:
             per.leaving = True
             door = min(self.doors, key=lambda d: abs(d - per.x))
             per.path = [(per.x, self.aisle, False), (door, self.aisle, False)]
@@ -500,6 +605,12 @@ class Coach:
         for per in done:
             per.remove()
             self.persons.remove(per)
+
+    def status(self, st):
+        """Was die App bekommt: Kamera-Ergebnis, plus Reservation aus dem Reservationssystem."""
+        if st.detected == FREE and self.res_active(st):
+            return RESERVED
+        return st.detected
 
     def seat_for_body(self, body):
         for st in self.seats:
@@ -742,6 +853,94 @@ def mouse_ray(mx, my):
 # ----------------------------------------------------------------------------------------------
 # Hauptschleife
 # ----------------------------------------------------------------------------------------------
+class LivePublisher:
+    """Schickt den Kamera-Status ueber ntfy.sh an alle Handys mit der FreeSeat-Webseite.
+    ntfy.sh erlaubt ca. 250 Nachrichten pro Tag: darum nur bei Aenderungen (hoechstens alle 4 s)
+    und sonst alle 75 s ein Lebenszeichen."""
+
+    def __init__(self):
+        self.topic = None
+        self.pending = None
+        self.last_sig = None
+        self.last_sent = 0.0
+        self.last_payload = None
+        self.sent = 0
+        self.error = None
+        self.cap = 230
+        self.lock = threading.Lock()
+
+    def start(self, topic):
+        self.topic = topic
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def status(self):
+        if not self.topic:
+            return "aus"
+        if self.sent >= self.cap:
+            return f"Tageslimit erreicht ({self.sent})"
+        if self.error:
+            return f"Fehler: {self.error}"
+        return f"live ({self.sent} gesendet)"
+
+    def offer(self, payload, sig):
+        if not self.topic:
+            return
+        with self.lock:
+            if sig != self.last_sig:
+                self.last_sig = sig
+                self.pending = payload
+            self.last_payload = payload
+
+    def _post(self, payload):
+        import urllib.request
+        data = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        if len(data) > 3900 and "tripObj" in payload:
+            payload = dict(payload)
+            trip = dict(payload["tripObj"] or {})
+            trip.pop("stops", None)
+            payload["tripObj"] = trip
+            data = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        if len(data) > 3900:
+            payload = dict(payload)
+            payload.pop("tripObj", None)
+            data = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        req = urllib.request.Request(f"https://ntfy.sh/{self.topic}", data=data, method="POST")
+        urllib.request.urlopen(req, timeout=6).read()
+        self.sent += 1
+        self.error = None
+
+    def _run(self):
+        while True:
+            time.sleep(0.5)
+            now = time.time()
+            with self.lock:
+                due = self.pending is not None and now - self.last_sent >= 4.0
+                beat = self.pending is None and self.last_payload is not None and now - self.last_sent >= 75
+                payload = self.pending if due else (self.last_payload if beat else None)
+                if payload is not None:
+                    self.pending = None
+            if payload is None or self.sent >= self.cap:
+                continue
+            payload = dict(payload, ts=int(now))
+            try:
+                self._post(payload)
+            except Exception as e:
+                self.error = str(e)[:60]
+            self.last_sent = now
+
+    def offline(self):
+        if not self.topic or self.sent >= self.cap or getattr(self, "_off", False):
+            return
+        self._off = True
+        try:
+            self._post({"v": 1, "on": False, "ts": int(time.time())})
+        except Exception:
+            pass
+
+
+LIVE = LivePublisher()
+
+
 def encode_jpg(rgb, quality=82):
     try:
         import cv2
@@ -767,7 +966,11 @@ def main():
     ap.add_argument("--auto", action="store_true", help="automatische Halte von Anfang an")
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("--laufzeit", type=float, default=0, help="nach N Sekunden beenden (Test)")
+    ap.add_argument("--topic", default=NTFY_DEFAULT, help="ntfy.sh-Kanal fuer die Handys")
+    ap.add_argument("--kein-handy", action="store_true", help="nichts an die Handys senden")
     a = ap.parse_args()
+    if not a.kein_handy:
+        LIVE.start(a.topic)
 
     gui = not a.headless
     if gui:
@@ -788,6 +991,9 @@ def main():
     print(f" Demo-Seite (alles auf einem Bildschirm):  {url}")
     print(" Im Browser F11 druecken = Vollbild. Das 3D-Fenster einfach dahinter lassen (nicht minimieren).")
     print(" Auf einen Sitz im Kamerabild klicken: frei -> Person -> Rucksack -> frei")
+    if not a.kein_handy:
+        extra = "" if a.topic == NTFY_DEFAULT else f"?live={a.topic}"
+        print(f" Handys (QR-Code):  https://thenix05.github.io/freeseat/{extra}  -> sehen die Kamera live")
     print("=" * 70)
     if not a.no_browser:
         try:
@@ -875,11 +1081,9 @@ def main():
             auto = not auto
             next_halt = now + a.halt
         if "h" in keys or (auto and now >= next_halt):
-            stop_i = (stop_i + 1) % len(STOPS)
-            n = len(coach.seats)
-            coach.alight(random.randint(max(1, int(n * 0.08)), max(2, int(n * 0.2))))
-            coach.board(random.randint(max(1, int(n * 0.08)), max(2, int(n * 0.22))), bags)
+            coach.next_stop(bags)
             next_halt = now + a.halt
+            changed = True
 
         walking = any(per.path for per in coach.persons)
         coach.move(dt)
@@ -920,20 +1124,30 @@ def main():
             publish_camera({
                 "planKey": view.get("planKey"), "deck": view.get("deck"), "label": view.get("label"),
                 "cameras": len(coach.cams), "time": stamp,
-                "seats": {st.n: st.detected for st in coach.seats},
+                "seats": {st.n: coach.status(st) for st in coach.seats},
+                "res": {st.n: coach.res_label(st) for st in coach.seats if coach.res_open(st)},
+                "halt": coach.stops[coach.cur],
             })
+            seats_now = {st.n: coach.status(st) for st in coach.seats}
+            res_now = {st.n: coach.res_label(st) for st in coach.seats if coach.res_open(st)}
+            live = {"v": 1, "on": True, "trip": view.get("tripKey"), "tripObj": view.get("trip"),
+                    "coach": view.get("coach"), "label": view.get("label"), "k": view.get("planKey"),
+                    "d": view.get("deck"), "cams": len(coach.cams), "halt": coach.stops[coach.cur],
+                    "s": seats_now, "r": res_now}
+            if view.get("tripKey"):
+                LIVE.offer(live, json.dumps([seats_now, res_now, view.get("tripKey"), view.get("planKey"), view.get("deck"), view.get("coach")], sort_keys=True))
             n = max(1, len(coach.cams))
             cam = coach.cams[sel] if coach.cams else {"w": 192, "h": 144}
             demo = {
                 "time": stamp, "label": view.get("label"), "name": view.get("name"),
                 "sel": sel, "ncams": len(coach.cams), "cam_w": cam["w"], "cam_h": cam["h"],
-                "seats": [{"n": st.n, "state": st.detected, "poly": np.round(coach.seat_poly(st), 1).tolist()}
+                "seats": [{"n": st.n, "state": coach.status(st), "res": coach.res_label(st) if coach.res_open(st) else None, "poly": np.round(coach.seat_poly(st), 1).tolist()}
                           for st in coach.seats if st.cam == sel],
-                "all": [{"n": st.n, "x": round(st.cx, 2), "y": round(st.cy, 2), "state": st.detected} for st in coach.seats],
+                "all": [{"n": st.n, "x": round(st.cx, 2), "y": round(st.cy, 2), "state": coach.status(st)} for st in coach.seats],
                 "zones": [[round(i * coach.L / n, 2), round((i + 1) * coach.L / n, 2)] for i in range(n)],
                 "L": round(coach.L, 2), "B": round(coach.B, 2), "aisle": round(coach.aisle, 2),
-                "counts": [sum(1 for st in coach.seats if st.detected == k) for k in (FREE, TAKEN, BAG)],
-                "halt": STOPS[stop_i], "auto": auto, "privacy": privacy,
+                "counts": [sum(1 for st in coach.seats if coach.status(st) == k) for k in (FREE, TAKEN, BAG, RESERVED)],
+                "halt": coach.stops[coach.cur], "auto": auto, "privacy": privacy, "phones": LIVE.status(),
                 "cam_frame": cam_frame, "ov_frame": ov_frame,
             }
             with LOCK:
@@ -943,8 +1157,14 @@ def main():
 
         time.sleep(1 / 90 if gui else 0.02)
 
+    LIVE.offline()
     p.disconnect()
 
 
 if __name__ == "__main__":
-    main()
+    import atexit
+    atexit.register(LIVE.offline)
+    try:
+        main()
+    except KeyboardInterrupt:
+        pass

@@ -184,7 +184,7 @@ function TripRow({ t, trip, onPress, first }) {
   );
 }
 
-export default function ConnectionsScreen({ t, onOpenTrip, onSourceChange }) {
+export default function ConnectionsScreen({ t, onOpenTrip, onSourceChange, liveCam }) {
   const [from, setFrom] = useState(DEFAULT_FROM);
   const [to, setTo] = useState(DEFAULT_TO);
   const [date, setDate] = useState(todayISO());
@@ -273,6 +273,26 @@ export default function ConnectionsScreen({ t, onOpenTrip, onSourceChange }) {
 
   return (
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl, width: '100%', maxWidth: 640, alignSelf: 'center' }}>
+      {liveCam && liveCam.tripObj ? (
+        <Pressable
+          onPress={() => onOpenTrip(liveCam.tripObj, true)}
+          accessibilityRole="button"
+          accessibilityLabel="Live-Demo öffnen: Zug mit Kamera"
+          style={({ pressed }) => [s.liveCard, { backgroundColor: pressed ? t.surface : t.raised, borderColor: t.accent }]}
+        >
+          <View style={[s.liveDot, { backgroundColor: '#E5484D' }]} />
+          <View style={{ flex: 1 }}>
+            <Text style={[s.liveKick, { color: t.muted }]}>LIVE-DEMO · Kamera im Zug</Text>
+            <Text style={[s.liveTitle, { color: t.ink }]}>
+              {liveCam.tripObj.product} {formatMinutes(liveCam.tripObj.departure)} {liveCam.tripObj.fromName || ''} → {liveCam.tripObj.toName || ''}
+            </Text>
+            <Text style={[s.liveSub, { color: t.muted }]}>
+              {liveCam.label || 'Wagen'} wird live von Kameras erfasst. Antippen zum Öffnen.
+            </Text>
+          </View>
+          <Text style={[s.liveArrow, { color: t.ink }]}>›</Text>
+        </Pressable>
+      ) : null}
       <View style={[s.searchCard, { backgroundColor: t.raised, borderColor: t.line }]}>
         <View style={s.stations}>
           <View style={s.rail} accessible={false}>
@@ -446,4 +466,10 @@ const s = StyleSheet.create({
   occ: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   occClass: { fontSize: 12, fontWeight: '700' },
   source: { fontSize: 11.5, lineHeight: 17, marginTop: space.lg },
+  liveCard: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 2, borderRadius: 14, padding: 14, marginBottom: space.md },
+  liveDot: { width: 10, height: 10, borderRadius: 5 },
+  liveKick: { fontSize: 11.5, fontWeight: '700', letterSpacing: 0.6 },
+  liveTitle: { fontSize: 16, fontWeight: '800', marginTop: 2 },
+  liveSub: { fontSize: 13, marginTop: 2 },
+  liveArrow: { fontSize: 26, fontWeight: '500' },
 });

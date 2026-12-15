@@ -96,6 +96,8 @@ function mapConnection(c) {
     platform: (c.from && c.from.platform) || null,
     arrPlatform: (c.to && c.to.platform) || null,
     fromName: (c.from && c.from.station && c.from.station.name) || null,
+    fromLat: c.from && c.from.station && c.from.station.coordinate ? c.from.station.coordinate.x : null,
+    fromLon: c.from && c.from.station && c.from.station.coordinate ? c.from.station.coordinate.y : null,
     toName: (c.to && c.to.station && c.to.station.name) || null,
     direction: journey && journey.to ? String(journey.to) : null,
     delay: c.from && typeof c.from.delay === 'number' && c.from.delay > 0 ? c.from.delay : null,

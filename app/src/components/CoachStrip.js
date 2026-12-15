@@ -78,12 +78,13 @@ export default function CoachStrip({ t, coaches, train, selectedId, recommendedI
   });
 
   const front = reversed ? 'right' : 'left';
+  const hasSectors = coaches.some((c) => c.sector);
 
   return (
     <View>
       <View style={s.headRow}>
         <Text style={[s.headText, { color: t.muted }]}>
-          {platform ? `Gleis ${platform} · ` : ''}Sektoren wie am Perron
+          {platform ? `Gleis ${platform}` : ''}{hasSectors ? `${platform ? ' · ' : ''}Sektoren wie am Perron` : ''}
         </Text>
         <Text style={[s.headText, { color: t.muted }]}>
           {front === 'left' ? '‹ Fahrtrichtung' : 'Fahrtrichtung ›'}
@@ -92,6 +93,7 @@ export default function CoachStrip({ t, coaches, train, selectedId, recommendedI
       <ScrollView ref={ref} onContentSizeChange={scrollToRec} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingVertical: space.sm, paddingRight: space.lg }}>
         <View style={{ width: total }}>
           {/* Sektorleiste */}
+          {hasSectors ? (
           <View style={[s.sectorBar, { width: total }]}>
             {sectors.map((sec, i) => (
               <View
@@ -104,6 +106,7 @@ export default function CoachStrip({ t, coaches, train, selectedId, recommendedI
               </View>
             ))}
           </View>
+          ) : null}
 
           {/* Wagen */}
           <View style={[s.cars, { width: total }]}>

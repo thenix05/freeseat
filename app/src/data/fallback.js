@@ -34,6 +34,13 @@ export const FALLBACK_COACHES = [
   { id: 'f8', number: '8', sector: 'D', travelClass: 2, kind: 'seating', label: '2. Klasse' },
 ];
 
+/** Regionalzug ohne Zugbildungsdaten: kleiner einstöckiger Zug, ohne erfundene Sektoren. */
+export const FALLBACK_REGIONAL = [
+  { id: 'r1', number: null, sector: null, travelClass: 2, kind: 'seating', label: '2. Klasse', atEnd: true, noPassageAhead: true },
+  { id: 'r2', number: null, sector: null, travelClass: 2, kind: 'seating', label: '1./2. Klasse' },
+  { id: 'r3', number: null, sector: null, travelClass: 2, kind: 'seating', label: '2. Klasse', atEnd: true, noPassageBehind: true },
+];
+
 export function stationByName(name) {
   return STATIONS.find((s) => s.name === name) || null;
 }

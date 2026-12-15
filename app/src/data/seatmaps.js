@@ -65,6 +65,7 @@ export function familyForTrip(trip) {
   const m = product.match(/^([A-Z]+)\s?(\d+)?/);
   const cat = m ? m[1] : '';
   const line = m && m[2] ? parseInt(m[2], 10) : null;
+  const isSBB = operator === '' || /^SBB/.test(operator);
   if (operator.indexOf('SOB') > -1 || (cat === 'IR' && line === 46) || product === 'VAE') return 'traverso';
   if (cat === 'EC') return 'giruno';
   if (cat === 'IC' && (line === 2 || line === 21)) return 'giruno';
@@ -72,9 +73,15 @@ export function familyForTrip(trip) {
   if (cat === 'IC' && (line === 1 || line === 5 || line === 51)) return 'fvdosto';
   if (cat === 'IC' && (line === 3 || line === 6 || line === 61 || line === 8)) return 'ic2000';
   if (cat === 'IR' && (line === 13 || line === 16 || line === 17 || line === 27 || line === 35 || line === 37 || line === 57 || line === 65 || line === 95)) return 'fvdosto';
-  if (cat === 'IR' || cat === 'RE' || cat === 'IC') return 'ic2000';
-  // S-Bahnen und Regionalzuege: keine Reservation, also kein SBB-Plan. Naechster Doppelstock-Plan.
-  return 'ic2000';
+  if ((cat === 'IR' || cat === 'IC') && isSBB) return 'ic2000';
+  // Regional- und S-Bahn-Verkehr: Die meisten Zuege sind einstoeckig (FLIRT, GTW, Tango, Schmalspur).
+  // Doppelstoeckig fahren vor allem die SBB-S-Bahn im Raum Zuerich (HVZ/DTZ) und die BLS-S1 (MUTZ).
+  const lat = trip && Number(trip.fromLat), lon = trip && Number(trip.fromLon);
+  const inZuerich = Number.isFinite(lat) && Number.isFinite(lon) && lat > 47.15 && lat < 47.72 && lon > 8.35 && lon < 8.98;
+  if (isSBB && (cat === 'S' || cat === 'SN') && inZuerich) return 'ic2000';
+  if (isSBB && cat === 'RE' && inZuerich) return 'ic2000';
+  if (operator.indexOf('BLS') > -1 && cat === 'S' && line === 1) return 'ic2000';
+  return 'traverso';
 }
 
 export function familyLabel(fam) {

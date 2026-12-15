@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
 import { fetchFormation, formatMinutes, formatDuration } from '../api/transport';
-import { FALLBACK_COACHES } from '../data/fallback';
+import { FALLBACK_COACHES, FALLBACK_REGIONAL } from '../data/fallback';
 import {
   buildTrain,
   countTrain,
@@ -65,6 +65,7 @@ export default function TripScreen({ t, trip, live, sim }) {
       }
       if (cancelled) return;
       const fam = familyForTrip(trip);
+      if (!isLive && fam === 'traverso' && !/^(IC|EC|IR)/i.test(String(trip.product || ''))) list = FALLBACK_REGIONAL;
       const exact = isExactFamily(trip);
       list = list.map((c) => ({ ...c, planFamily: fam, planExact: exact }));
       setCoaches(list);
@@ -98,7 +99,7 @@ export default function TripScreen({ t, trip, live, sim }) {
   useEffect(() => {
     if (!userPicked && best && best.coach.id !== selectedId) {
       setSelectedId(best.coach.id);
-      setDeck(best.deck);
+      setDeck(best.deck === 'single' ? 'lower' : best.deck);
     }
   }, [best, userPicked, selectedId]);
 
@@ -155,10 +156,19 @@ export default function TripScreen({ t, trip, live, sim }) {
     const state = (deck === 'lower' ? entry.lower : entry.upper)[seatInfo.index];
     const names = ['frei', 'besetzt', 'Gegenstand', 'reserviert'];
     const number = seatLabel(entry, deck, seatInfo.index);
+    const single = !entry.upper || entry.upper.length === 0;
     const deckName = deck === 'lower' ? 'Unterdeck' : 'Oberdeck';
-    return `Sitz ${number} · ${deckName}: ${names[state] || 'unbekannt'}`;
+    return `Sitz ${number}${single ? '' : ` · ${deckName}`}: ${names[state] || 'unbekannt'}`;
   })();
 
+  const bestPos = (() => {
+    if (!best) return null;
+    const seats = coaches.filter((c) => c.kind !== 'locomotive');
+    const i = seats.findIndex((c) => c.id === best.coach.id);
+    if (i < 0) return null;
+    const n = seats.length;
+    return { nr: i + 1, name: i < n / 3 ? 'Vorderster' : i < (2 * n) / 3 ? 'Mittlerer' : 'Hinterster' };
+  })();
   const sel = selectedId ? countCoach(train, selectedId) : null;
   const summary = sel
     ? [
@@ -212,21 +222,19 @@ export default function TripScreen({ t, trip, live, sim }) {
       {/* Empfehlung: ein Satz, wo man sich hinstellt */}
       <View style={[s.rec, { backgroundColor: t.raised, borderColor: t.line }]} accessibilityLiveRegion="polite">
         <View style={[s.sector, { backgroundColor: t.accent }]}>
-          <Text style={[s.sectorKick, { color: t.onAccent }]}>Sektor</Text>
+          <Text style={[s.sectorKick, { color: t.onAccent }]}>{best && !best.coach.sector && bestPos ? 'Wagen' : 'Sektor'}</Text>
           <Text style={[s.sectorText, { color: t.onAccent }]}>
-            {best && best.coach.sector ? best.coach.sector : '–'}
+            {best && best.coach.sector ? best.coach.sector : bestPos ? String(bestPos.nr) : '–'}
           </Text>
         </View>
         <View style={{ flex: 1 }}>
           <Text style={[s.recKicker, { color: t.muted }]}>Unsere Empfehlung</Text>
           <Text style={[s.recTitle, { color: t.ink }]}>
-            {best ? `Wagen ${best.coach.number || '–'} · ${best.counts.free} Plätze frei` : 'Keine Angabe'}
+            {best ? `${best.coach.number ? `Wagen ${best.coach.number}` : bestPos ? `${bestPos.name} Wagen` : 'Wagen'} · ${best.counts.free} Plätze frei` : 'Keine Angabe'}
           </Text>
           <Text style={[s.recSub, { color: t.muted }]}>
             {best
-              ? `${best.coach.sector ? `${trip.platform ? `Auf Gleis ${trip.platform}` : 'Am Perron'} bei Sektor ${best.coach.sector} warten` : 'Einsteigen'}, am meisten Platz ${
-                  best.deck === 'upper' ? 'oben' : 'unten'
-                }.${best.counts.bag ? ` ${best.counts.bag} weitere Sitze nur mit Gepäck belegt.` : ''}`
+              ? `${best.coach.sector ? `${trip.platform ? `Auf Gleis ${trip.platform}` : 'Am Perron'} bei Sektor ${best.coach.sector} warten` : `${trip.platform ? `Auf Gleis ${trip.platform} ` : ''}${bestPos ? `in den ${bestPos.name.toLowerCase().replace(/r$/, 'n')} Wagen einsteigen` : 'Einsteigen'}`}${best.deck === 'single' ? '' : `, am meisten Platz ${best.deck === 'upper' ? 'oben' : 'unten'}`}.${best.counts.bag ? ` ${best.counts.bag} weitere Sitze nur mit Gepäck belegt.` : ''}`
               : ''}
           </Text>
         </View>
@@ -235,7 +243,7 @@ export default function TripScreen({ t, trip, live, sim }) {
       <View style={s.secHead}>
         <Text style={[s.h2, { color: t.ink }]}>Zugformation</Text>
         <Text style={[s.secMeta, { color: t.muted }]}>
-          {formationLive ? `${coaches.length} Wagen · live` : 'angenommen'} · {totals.free} Plätze frei
+          {formationLive ? `${coaches.length} Wagen · live` : 'Zugbildung nicht verfügbar, Beispiel'} · {totals.free} Plätze frei
         </Text>
       </View>
       <CoachStrip
@@ -254,7 +262,7 @@ export default function TripScreen({ t, trip, live, sim }) {
     <>
       <View style={[s.secHead, { marginTop: wide ? 0 : space.lg }]}>
         <Text style={[s.h2, { color: t.ink }]}>
-          {selected ? `Wagen ${selected.number || '–'}` : 'Sitzplan'}
+          {selected ? (selected.number ? `Wagen ${selected.number}` : `Wagen ${coaches.filter((c) => c.kind !== 'locomotive').findIndex((c) => c.id === selected.id) + 1} von ${coaches.filter((c) => c.kind !== 'locomotive').length}`) : 'Sitzplan'}
         </Text>
         <Text style={[s.secMeta, { color: t.muted }]}>
           {selected ? `${selected.label}${selected.sector ? ` · Sektor ${selected.sector}` : ''}` : ''}

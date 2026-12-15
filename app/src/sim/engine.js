@@ -193,7 +193,7 @@ export function recommend(train, coaches, travelClass) {
       best = {
         coach,
         counts: n,
-        deck: upper.free >= lower.free ? 'upper' : 'lower',
+        deck: !entry.upper || entry.upper.length === 0 ? 'single' : upper.free >= lower.free ? 'upper' : 'lower',
       };
     }
   });

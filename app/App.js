@@ -30,7 +30,14 @@ export default function App() {
   const [sim, setSim] = useState(null);
 
   // Steuereinheit beobachten. Laeuft keine, bleibt sim null und die App merkt nichts.
-  useEffect(() => startSimWatch(setSim), []);
+  useEffect(() => {
+    // Auf der veroeffentlichten Webseite gibt es keine Steuereinheit; nur mit ?sim=1 suchen.
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const { hostname, search } = window.location;
+      if (hostname !== 'localhost' && !/[?&]sim=1/.test(search)) return undefined;
+    }
+    return startSimWatch(setSim);
+  }, []);
 
   const goBack = useCallback(() => {
     if (screen === 'trip') {

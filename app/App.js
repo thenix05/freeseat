@@ -89,7 +89,7 @@ export default function App() {
               accessible={false}
             />
             <Text style={[s.badgeText, { color: t.muted }]}>
-              {sim ? 'Steuerung' : sourceLive ? 'Fahrplan live' : 'Offline'}
+              {sim ? (sim.cameraServer ? 'Kamera verbunden' : 'Steuerung') : sourceLive ? 'Fahrplan live' : 'Offline'}
             </Text>
           </View>
         ) : null}

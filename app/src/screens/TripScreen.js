@@ -15,7 +15,8 @@ import {
 } from '../sim/engine';
 import CoachStrip from '../components/CoachStrip';
 import Minimap, { seatLabel, seatColors } from '../components/Minimap';
-import { familyForTrip, isExactFamily } from '../data/seatmaps';
+import { familyForTrip, isExactFamily, getPlan } from '../data/seatmaps';
+import { SIM_URL } from '../config';
 import { Skeleton, Notice } from '../components/States';
 import { space, radius } from '../theme';
 
@@ -80,7 +81,7 @@ export default function TripScreen({ t, trip, live, sim }) {
     };
   }, [trip, live]);
 
-  const train = useMemo(() => {
+  const trainBase = useMemo(() => {
     const seed = hashString(`${trip.id}|${trip.tripId || ''}|${stopIndex}`);
     const base = buildTrain({
       coaches,
@@ -92,16 +93,60 @@ export default function TripScreen({ t, trip, live, sim }) {
     return applyOverrides(base, simOverrides.concat(localOverrides));
   }, [coaches, trip, stopIndex, load2nd, load1st, sim, localOverrides]);
 
+  // Deckenkamera (PyBullet-Simulation auf dem Laptop): erfasst genau einen Wagen, den gewaehlten.
+  const camServer = !!(sim && sim.cameraServer);
+  const camView = useMemo(() => {
+    if (!camServer || !selectedId || !trainBase[selectedId]) return null;
+    const plan = getPlan(trainBase[selectedId].layout && trainBase[selectedId].layout.planKey);
+    if (!plan) return null;
+    const d = deck === 'upper' && plan.upper ? 'upper' : 'lower';
+    const coach = coaches.find((c) => c.id === selectedId);
+    return { plan, deck: d, label: coach && coach.number ? `Wagen ${coach.number}` : 'Wagen' };
+  }, [camServer, selectedId, deck, trainBase, coaches]);
+
+  useEffect(() => {
+    if (!camView) return;
+    const geo = camView.plan[camView.deck];
+    const body = {
+      planKey: camView.plan.key,
+      deck: camView.deck,
+      label: camView.label,
+      name: camView.plan.name,
+      w: geo.w,
+      h: geo.h,
+      seats: geo.seats.map((x) => ({ n: x.n, x: x.x, y: x.y, r: x.r, c: x.c })),
+    };
+    fetch(`${SIM_URL}/api/view`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [camView ? `${camView.plan.key}|${camView.deck}|${camView.label}|${sim && sim.cameraBoot}` : '']);
+
+  const cam = sim && sim.camera ? sim.camera : null;
+  const camActive = !!(cam && camView && cam.planKey === camView.plan.key && cam.deck === camView.deck && cam.seats);
+  const train = useMemo(() => {
+    if (!camActive) return trainBase;
+    const copy = { ...trainBase };
+    const e = trainBase[selectedId];
+    const arr = (camView.deck === 'lower' ? e.lower : e.upper).slice();
+    camView.plan[camView.deck].seats.forEach((seat, i) => {
+      const v = cam.seats[seat.n];
+      if (v == null || i >= arr.length) return;
+      if (v === SEAT.FREE && arr[i] === SEAT.RESERVED) return; // Reservation kommt nicht von der Kamera
+      arr[i] = v;
+    });
+    copy[selectedId] = { ...e, upper: camView.deck === 'upper' ? arr : e.upper, lower: camView.deck === 'lower' ? arr : e.lower };
+    return copy;
+  }, [trainBase, camActive, cam, camView, selectedId]);
+
   const best = useMemo(() => recommend(train, coaches, 2), [train, coaches]);
   const totals = useMemo(() => countTrain(train), [train]);
 
   // Standardmaessig den empfohlenen Wagen zeigen, bis man selbst einen waehlt.
   useEffect(() => {
-    if (!userPicked && best && best.coach.id !== selectedId) {
+    if (!userPicked && best && best.coach.id !== selectedId && !(camServer && selectedId)) {
       setSelectedId(best.coach.id);
       setDeck(best.deck === 'single' ? 'lower' : best.deck);
     }
-  }, [best, userPicked, selectedId]);
+  }, [best, userPicked, selectedId, camServer]);
 
   const pickCoach = (id) => {
     setUserPicked(true);
@@ -286,9 +331,18 @@ export default function TripScreen({ t, trip, live, sim }) {
           })}
         </View>
       ) : null}
-      <Text style={[s.simNoteText, { color: t.muted }]}>
-        Sitzbelegung simuliert: Sitzgenaue Daten gibt es heute nicht. Verteilt wird die echte Auslastung des Zuges.
-      </Text>
+      {camActive ? (
+        <View style={[s.camNote, { borderColor: t.accent }]}>
+          <View style={[s.camDot, { backgroundColor: t.free }]} />
+          <Text style={[s.camNoteText, { color: t.ink }]}>
+            Deckenkamera live: {camView.label} wird von {cam.cameras || 'den'} Kameras erfasst, Stand {cam.time || ''}. Ausgewertet im Wagen, nur der Status wird gesendet. (Simulation in PyBullet)
+          </Text>
+        </View>
+      ) : (
+        <Text style={[s.simNoteText, { color: t.muted }]}>
+          {camServer ? 'Kamera verbindet … ' : ''}Sitzbelegung simuliert: Sitzgenaue Daten gibt es heute nicht. Verteilt wird die echte Auslastung des Zuges.
+        </Text>
+      )}
       <Minimap
         t={t}
         coach={selected}
@@ -365,6 +419,9 @@ const s = StyleSheet.create({
   sumNum: { fontSize: 19, fontWeight: '800' },
   sumLabel: { fontSize: 11.5, fontWeight: '600', marginTop: 1 },
   simNoteText: { fontSize: 12, lineHeight: 17, marginBottom: space.md },
+  camNote: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, borderWidth: 1.5, borderRadius: 10, padding: 10, marginBottom: space.md },
+  camDot: { width: 10, height: 10, borderRadius: 5, marginTop: 4 },
+  camNoteText: { flex: 1, fontSize: 13, lineHeight: 18, fontWeight: '600' },
   wideWrap: { flex: 1, flexDirection: 'row', width: '100%', maxWidth: 1360, alignSelf: 'center' },
   wideLeft: { flex: 1 },
   wideRight: { flex: 1, borderLeftWidth: 1 },

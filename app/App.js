@@ -26,7 +26,7 @@ export default function App() {
   const [screen, setScreen] = useState('list');
   const [trip, setTrip] = useState(null);
   const [tripLive, setTripLive] = useState(false);
-  const [sourceLive, setSourceLive] = useState(false);
+  const [sourceLive, setSourceLive] = useState(null);
   const [sim, setSim] = useState(null);
 
   // Steuereinheit beobachten. Laeuft keine, bleibt sim null und die App merkt nichts.
@@ -71,7 +71,7 @@ export default function App() {
             accessibilityLabel="Zurück zu den Verbindungen"
             style={s.back}
           >
-            <Text style={[s.backArrow, { color: t.ink }]}>←</Text>
+            <Text style={[s.backArrow, { color: t.ink }]}>‹</Text>
             <Text style={[s.backText, { color: t.ink }]}>Verbindungen</Text>
           </Pressable>
         ) : (
@@ -82,15 +82,17 @@ export default function App() {
 
         <View style={s.spacer} />
 
-        <View style={s.badge}>
-          <View
-            style={[s.dot, { backgroundColor: sim ? t.accent : sourceLive ? t.free : t.bag }]}
-            accessible={false}
-          />
-          <Text style={[s.badgeText, { color: t.muted }]}>
-            {sim ? 'Steuerung' : sourceLive ? 'Fahrplan live' : 'Offline-Daten'}
-          </Text>
-        </View>
+        {sim || sourceLive !== null ? (
+          <View style={s.badge}>
+            <View
+              style={[s.dot, { backgroundColor: sim ? t.accent : sourceLive ? t.free : t.bag }]}
+              accessible={false}
+            />
+            <Text style={[s.badgeText, { color: t.muted }]}>
+              {sim ? 'Steuerung' : sourceLive ? 'Fahrplan live' : 'Offline'}
+            </Text>
+          </View>
+        ) : null}
       </View>
 
       {screen === 'list' ? (
@@ -110,9 +112,9 @@ const s = StyleSheet.create({
     paddingHorizontal: space.lg,
     borderBottomWidth: 1,
   },
-  brand: { fontSize: 22, fontWeight: '700' },
+  brand: { fontSize: 21, fontWeight: '800', letterSpacing: -0.3 },
   back: { flexDirection: 'row', alignItems: 'center', minHeight: TAP, gap: space.sm },
-  backArrow: { fontSize: 20, fontWeight: '700' },
+  backArrow: { fontSize: 28, fontWeight: '500', lineHeight: 30, marginTop: -3 },
   backText: { fontSize: 15, fontWeight: '700' },
   spacer: { flex: 1 },
   badge: { flexDirection: 'row', alignItems: 'center', gap: 6 },

@@ -3,6 +3,7 @@ import { View, Text, Pressable, StyleSheet, useWindowDimensions } from 'react-na
 import { SEAT, SEAT_NAME, SEAT_GLYPH } from '../sim/engine';
 import { getPlan, PLAN_SOURCE } from '../data/seatmaps';
 import { space, radius } from '../theme';
+import { Bike, Wheelchair, Pram, Cutlery, Luggage, Tag } from './Icons';
 
 export function seatColors(t, state) {
   if (state === SEAT.FREE) return { bg: t.free, fg: t.onSeat };
@@ -51,16 +52,19 @@ export function seatNumber(index) {
   return index + 1;
 }
 
-const SERVICE_ICON = {
-  BICYCLE_LOW: '🚲',
-  WHEELCHAIR: '♿',
-  MULTI_FUNCTION: 'MZ',
-  SILENCE: '🤫',
-  BUSINESS: '💼',
-  PRAM: '👶',
-  BISTRO: '☕',
-  RESTAURANT: '🍽',
-};
+function serviceIcon(k, color) {
+  switch (k) {
+    case 'BICYCLE_LOW': return <Bike size={15} color={color} />;
+    case 'WHEELCHAIR': return <Wheelchair size={14} color={color} />;
+    case 'MULTI_FUNCTION': return <Tag text="MZ" color={color} size={8} />;
+    case 'SILENCE': return <Tag text="Ruhe" color={color} size={7.5} />;
+    case 'BUSINESS': return <Tag text="Biz" color={color} size={8} />;
+    case 'PRAM': return <Pram size={14} color={color} />;
+    case 'BISTRO':
+    case 'RESTAURANT': return <Cutlery size={13} color={color} />;
+    default: return null;
+  }
+}
 
 const inset = (u) => ({ margin: Math.max(1.5, u * 0.07) });
 
@@ -126,13 +130,16 @@ export default function Minimap({ t, coach, entry, deck, onDeck, onSeatPress, se
       case 'TOILET_WHEELCHAIR_AREA':
         return (
           <View key={key} style={[box(a.x, a.y, a.w, a.h), s.room, { borderColor: t.muted, backgroundColor: t.raised }]}>
-            <Text style={[s.roomText, { color: t.muted }]}>{a.k === 'TOILET_WHEELCHAIR_AREA' ? '♿ WC' : 'WC'}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+              {a.k === 'TOILET_WHEELCHAIR_AREA' ? <Wheelchair size={11} color={t.muted} /> : null}
+              <Text style={[s.roomText, { color: t.muted }]}>WC</Text>
+            </View>
           </View>
         );
       case 'LUGGAGE_AREA':
         return (
           <View key={key} style={[box(a.x, a.y, a.w, a.h), s.room, { borderColor: t.line, backgroundColor: t.raised }]}>
-            <Text style={s.roomIcon}>🧳</Text>
+            <Luggage size={14} color={t.muted} />
           </View>
         );
       case 'STAIR_AREA':
@@ -144,7 +151,7 @@ export default function Minimap({ t, coach, entry, deck, onDeck, onSeatPress, se
       case 'PLAYGROUND_AREA':
         return (
           <View key={key} style={[box(a.x, a.y, a.w, a.h), s.room, { borderColor: t.accent, backgroundColor: t.raised }]}>
-            <Text style={[s.roomText, { color: t.ink }]}>🧸 Spielplatz</Text>
+            <Text style={[s.roomText, { color: t.ink }]}>Spielplatz</Text>
           </View>
         );
       case 'DRIVER_AREA': {
@@ -203,15 +210,15 @@ export default function Minimap({ t, coach, entry, deck, onDeck, onSeatPress, se
 
   const bikes = d.bikes.map((b, i) => (
     <View key={`b${i}`} style={[box(b.x, b.y, 2, 2), inset(u), s.bike, { borderColor: t.line, backgroundColor: t.raised }]}>
-      <Text style={s.roomIcon}>🚲</Text>
+      <Bike size={15} color={t.muted} />
     </View>
   ));
 
   const services = d.services
-    .filter((sv) => SERVICE_ICON[sv.k])
+    .filter((sv) => serviceIcon(sv.k, t.muted))
     .map((sv, i) => (
       <View key={`s${i}`} style={[box(sv.x, sv.y, 2, 2), s.service]} pointerEvents="none">
-        <Text style={[s.serviceText, { color: t.muted }]}>{SERVICE_ICON[sv.k]}</Text>
+        {serviceIcon(sv.k, t.muted)}
       </View>
     ));
 
@@ -268,10 +275,7 @@ export default function Minimap({ t, coach, entry, deck, onDeck, onSeatPress, se
           })}
         </View>
         )}
-        <Text style={[s.end, { color: t.muted }]}>
-          {coach.number ? `Wagen ${coach.number}` : ''}
-          {coach.sector ? ` · Sektor ${coach.sector}` : ''}
-        </Text>
+        <Text style={[s.end, { color: t.muted }]}>Ansicht von oben</Text>
       </View>
 
       <View style={{ alignItems: 'center' }}>

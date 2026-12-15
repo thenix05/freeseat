@@ -14,19 +14,10 @@ import {
   countCoach,
 } from '../sim/engine';
 import CoachStrip from '../components/CoachStrip';
-import Minimap, { Legend, seatLabel, seatColors } from '../components/Minimap';
+import Minimap, { seatLabel, seatColors } from '../components/Minimap';
 import { familyForTrip, isExactFamily } from '../data/seatmaps';
 import { Skeleton, Notice } from '../components/States';
 import { space, radius } from '../theme';
-
-function Fact({ t, label, value, big }) {
-  return (
-    <View style={s.fact}>
-      <Text style={[s.factLabel, { color: t.muted }]}>{label}</Text>
-      <Text style={[big ? s.factBig : s.factValue, { color: t.ink }]}>{value}</Text>
-    </View>
-  );
-}
 
 export default function TripScreen({ t, trip, live, sim }) {
   const [coaches, setCoaches] = useState(FALLBACK_COACHES);
@@ -145,7 +136,7 @@ export default function TripScreen({ t, trip, live, sim }) {
           t={t}
           tone="error"
           title="Belegung nicht verfügbar"
-          body="Fahrplan und Komposition stehen, nur die Belegung fehlt."
+          body="Fahrplan und Zugbildung stehen, nur die Belegung fehlt."
         />
       </View>
     );
@@ -178,54 +169,75 @@ export default function TripScreen({ t, trip, live, sim }) {
       ]
     : [];
 
+  const stopsCount = trip.stops ? Math.max(0, trip.stops.length - 2) : null;
+  const loadPct = Math.round(load2nd.value * 100);
+
   const info = (
     <>
-      <Text style={[s.h2, { color: t.ink }]}>Empfehlung</Text>
-      <View style={[s.rec, { backgroundColor: t.ink }]}>
+      {/* Kopf wie die Detailansicht einer Fahrplan-App */}
+      <View style={s.headTop}>
+        <View style={[s.lineBadge, { backgroundColor: t.ink }]}>
+          <Text style={[s.lineBadgeText, { color: t.bg }]}>{trip.product}</Text>
+        </View>
+        {trip.direction ? <Text style={[s.headDir, { color: t.muted }]} numberOfLines={1}>Richtung {trip.direction}</Text> : null}
+      </View>
+      <View style={s.journey}>
+        <View style={s.jRail} accessible={false}>
+          <View style={[s.jDot, { borderColor: t.ink, backgroundColor: t.bg }]} />
+          <View style={[s.jLine, { backgroundColor: t.ink }]} />
+          <View style={[s.jDot, { borderColor: t.ink, backgroundColor: t.ink }]} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <View style={s.jRow}>
+            <Text style={[s.jTime, { color: t.ink }]}>
+              {formatMinutes(trip.departure)}
+              {trip.delay ? <Text style={{ color: t.taken, fontSize: 13 }}> +{trip.delay}</Text> : null}
+            </Text>
+            <Text style={[s.jStation, { color: t.ink }]} numberOfLines={1}>{trip.fromName || (trip.stops && trip.stops[0] && trip.stops[0].name) || ''}</Text>
+            {trip.platform ? <Text style={[s.jPlat, { color: t.ink }]}>{`Gl.\u00A0${trip.platform}`}</Text> : null}
+          </View>
+          <Text style={[s.jMid, { color: t.muted }]}>
+            {formatDuration(trip.duration)}
+            {stopsCount != null ? ` · ${stopsCount} Zwischenhalt${stopsCount === 1 ? '' : 'e'}` : ''}
+            {` · 2.\u00A0Kl. ${loadPct}\u00A0%${load2nd.real ? '' : ' (geschätzt)'}`}
+          </Text>
+          <View style={s.jRow}>
+            <Text style={[s.jTime, { color: t.ink }]}>{formatMinutes(trip.arrival)}</Text>
+            <Text style={[s.jStation, { color: t.ink }]} numberOfLines={1}>{trip.toName || (trip.stops && trip.stops[trip.stops.length - 1] && trip.stops[trip.stops.length - 1].name) || ''}</Text>
+            {trip.arrPlatform ? <Text style={[s.jPlat, { color: t.muted }]}>{`Gl.\u00A0${trip.arrPlatform}`}</Text> : null}
+          </View>
+        </View>
+      </View>
+
+      {/* Empfehlung: ein Satz, wo man sich hinstellt */}
+      <View style={[s.rec, { backgroundColor: t.raised, borderColor: t.line }]} accessibilityLiveRegion="polite">
         <View style={[s.sector, { backgroundColor: t.accent }]}>
+          <Text style={[s.sectorKick, { color: t.onAccent }]}>Sektor</Text>
           <Text style={[s.sectorText, { color: t.onAccent }]}>
             {best && best.coach.sector ? best.coach.sector : '–'}
           </Text>
         </View>
-        <View style={{ flex: 1 }} accessibilityLiveRegion="polite">
-          <Text style={[s.recKicker, { color: t.bg }]}>HIER EINSTEIGEN</Text>
-          <Text style={[s.recTitle, { color: t.bg }]}>
-            {best ? `Wagen ${best.coach.number || '–'}, Sektor ${best.coach.sector || '–'}` : 'Keine Angabe'}
+        <View style={{ flex: 1 }}>
+          <Text style={[s.recKicker, { color: t.muted }]}>Unsere Empfehlung</Text>
+          <Text style={[s.recTitle, { color: t.ink }]}>
+            {best ? `Wagen ${best.coach.number || '–'} · ${best.counts.free} Plätze frei` : 'Keine Angabe'}
           </Text>
-          <Text style={[s.recSub, { color: t.bg }]}>
+          <Text style={[s.recSub, { color: t.muted }]}>
             {best
-              ? `${best.coach.sector ? `${trip.platform ? `Auf Gleis ${trip.platform}` : 'Am Perron'} bei Sektor ${best.coach.sector} warten. ` : ''}${best.counts.free} Plätze frei${best.counts.bag ? `, ${best.counts.bag} nur mit Gepäck belegt` : ''}, vor allem im ${
-                  best.deck === 'upper' ? 'Oberdeck' : 'Unterdeck'
-                }.`
+              ? `${best.coach.sector ? `${trip.platform ? `Auf Gleis ${trip.platform}` : 'Am Perron'} bei Sektor ${best.coach.sector} warten` : 'Einsteigen'}, am meisten Platz ${
+                  best.deck === 'upper' ? 'oben' : 'unten'
+                }.${best.counts.bag ? ` ${best.counts.bag} weitere Sitze nur mit Gepäck belegt.` : ''}`
               : ''}
           </Text>
         </View>
       </View>
 
-      <Text style={[s.h2, { color: t.ink, marginTop: space.xl }]}>Fahrt</Text>
-      <View style={[s.card, { backgroundColor: t.surface }]}>
-        <View style={s.facts}>
-          <Fact t={t} label="Abfahrt" value={formatMinutes(trip.departure)} big />
-          <Fact t={t} label="Ankunft" value={formatMinutes(trip.arrival)} big />
-          <Fact t={t} label="Dauer" value={formatDuration(trip.duration)} />
-          <Fact t={t} label="Zug" value={trip.product} />
-          {trip.platform ? <Fact t={t} label="Gleis" value={trip.platform} /> : null}
-          <Fact
-            t={t}
-            label="Auslastung 2. Kl."
-            value={load2nd.real ? `${Math.round(load2nd.value * 100)} % (SBB)` : `${Math.round(load2nd.value * 100)} % (geschätzt)`}
-          />
-          <Fact
-            t={t}
-            label="Zugbildung"
-            value={formationLive ? `${coaches.length} Wagen, live` : 'angenommen'}
-          />
-          <Fact t={t} label="Halte" value={`${trip.stops ? trip.stops.length : '–'}`} />
-        </View>
+      <View style={s.secHead}>
+        <Text style={[s.h2, { color: t.ink }]}>Zugformation</Text>
+        <Text style={[s.secMeta, { color: t.muted }]}>
+          {formationLive ? `${coaches.length} Wagen · live` : 'angenommen'} · {totals.free} Plätze frei
+        </Text>
       </View>
-
-      <Text style={[s.h2, { color: t.ink, marginTop: space.xl }]}>Wagen</Text>
-      <Text style={[s.sub, { color: t.muted }]}>{totals.free} Plätze frei im ganzen Zug · Wagen antippen für den Sitzplan</Text>
       <CoachStrip
         t={t}
         coaches={coaches}
@@ -233,22 +245,27 @@ export default function TripScreen({ t, trip, live, sim }) {
         selectedId={selectedId}
         recommendedId={best ? best.coach.id : null}
         onSelect={pickCoach}
+        platform={trip.platform}
       />
     </>
   );
 
   const plan = (
     <>
-      <Text style={[s.h2, { color: t.ink, marginTop: wide ? 0 : space.lg }]}>Sitzplan</Text>
-      <Text style={[s.sub, { color: t.muted }]}>
-        {selected ? `Wagen ${selected.number || '–'} · ${selected.label}` : ''}
-      </Text>
+      <View style={[s.secHead, { marginTop: wide ? 0 : space.lg }]}>
+        <Text style={[s.h2, { color: t.ink }]}>
+          {selected ? `Wagen ${selected.number || '–'}` : 'Sitzplan'}
+        </Text>
+        <Text style={[s.secMeta, { color: t.muted }]}>
+          {selected ? `${selected.label}${selected.sector ? ` · Sektor ${selected.sector}` : ''}` : ''}
+        </Text>
+      </View>
       {summary.length ? (
-        <View style={s.sumRow}>
-          {summary.map(([state, n, label]) => {
+        <View style={[s.sumRow, { borderColor: t.line }]}>
+          {summary.map(([state, n, label], i) => {
             const c = seatColors(t, state);
             return (
-              <View key={label} style={[s.sumBox, { backgroundColor: t.surface }]}>
+              <View key={label} style={[s.sumItem, i > 0 && { borderLeftWidth: 1, borderLeftColor: t.line }]}>
                 <View style={s.sumTop}>
                   <View style={[s.sumDot, { backgroundColor: c.bg }]}>
                     <Text style={[s.sumGlyph, { color: c.fg }]}>{SEAT_GLYPH[state]}</Text>
@@ -261,12 +278,9 @@ export default function TripScreen({ t, trip, live, sim }) {
           })}
         </View>
       ) : null}
-      <Legend t={t} />
-      <View style={[s.simNote, { borderColor: t.line }]}>
-        <Text style={[s.simNoteText, { color: t.muted }]}>
-          Sitzbelegung simuliert: Sitzgenaue Daten gibt es heute nicht. Verteilt wird die echte Auslastung des Zuges.
-        </Text>
-      </View>
+      <Text style={[s.simNoteText, { color: t.muted }]}>
+        Sitzbelegung simuliert: Sitzgenaue Daten gibt es heute nicht. Verteilt wird die echte Auslastung des Zuges.
+      </Text>
       <Minimap
         t={t}
         coach={selected}
@@ -311,31 +325,39 @@ export default function TripScreen({ t, trip, live, sim }) {
 }
 
 const s = StyleSheet.create({
-  h2: { fontSize: 20, fontWeight: '700', marginBottom: space.sm },
-  sub: { fontSize: 12.5, fontWeight: '600', marginBottom: space.sm },
-  card: { borderRadius: radius.lg, padding: space.lg },
-  facts: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
-  fact: { minWidth: 110, flexGrow: 1 },
-  factLabel: { fontSize: 11.5, fontWeight: '600' },
-  factValue: { fontSize: 15, fontWeight: '700', marginTop: 2 },
-  factBig: { fontSize: 21, fontWeight: '700', marginTop: 2 },
-  rec: { flexDirection: 'row', alignItems: 'center', gap: space.lg, borderRadius: radius.lg, padding: space.lg },
-  sector: { width: 66, height: 66, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
-  sectorText: { fontSize: 36, fontWeight: '700' },
-  recKicker: { fontSize: 11, fontWeight: '700', letterSpacing: 1.4, opacity: 0.75 },
-  recTitle: { fontSize: 24, fontWeight: '700', marginTop: 2 },
-  recSub: { fontSize: 14, opacity: 0.85, marginTop: 4 },
+  h2: { fontSize: 19, fontWeight: '700' },
+  secHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: space.sm, marginTop: space.xl, marginBottom: space.sm },
+  secMeta: { fontSize: 12.5, fontWeight: '600' },
+  headTop: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginBottom: space.md },
+  lineBadge: { borderRadius: 4, paddingHorizontal: 7, paddingVertical: 3 },
+  lineBadgeText: { fontSize: 13.5, fontWeight: '800' },
+  headDir: { flex: 1, fontSize: 14, fontWeight: '600' },
+  journey: { flexDirection: 'row' },
+  jRail: { width: 12, alignItems: 'center', marginRight: space.md, paddingTop: 10, paddingBottom: 10 },
+  jDot: { width: 12, height: 12, borderRadius: 6, borderWidth: 2.5 },
+  jLine: { width: 2.5, flex: 1 },
+  jRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  jTime: { fontSize: 22, fontWeight: '800', width: 80, fontVariant: ['tabular-nums'] },
+  jStation: { flex: 1, fontSize: 16.5, fontWeight: '600' },
+  jPlat: { fontSize: 14, fontWeight: '700' },
+  jMid: { fontSize: 13, fontWeight: '500', marginLeft: 80 + space.md, marginVertical: 8 },
+  rec: { flexDirection: 'row', alignItems: 'center', gap: space.lg, borderRadius: radius.lg, borderWidth: 1, padding: space.md, marginTop: space.xl },
+  sector: { width: 64, height: 64, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+  sectorKick: { fontSize: 9.5, fontWeight: '800', marginBottom: -4 },
+  sectorText: { fontSize: 34, fontWeight: '800' },
+  recKicker: { fontSize: 12, fontWeight: '700' },
+  recTitle: { fontSize: 19, fontWeight: '800', marginTop: 1 },
+  recSub: { fontSize: 13.5, lineHeight: 19, marginTop: 3 },
   source: { fontSize: 11.5, lineHeight: 17, marginTop: space.lg },
-  sumRow: { flexDirection: 'row', gap: space.sm, marginBottom: space.md },
-  sumBox: { flex: 1, borderRadius: radius.md, paddingVertical: space.sm, paddingHorizontal: space.sm },
+  sumRow: { flexDirection: 'row', borderWidth: 1, borderRadius: radius.md, marginBottom: space.sm },
+  sumItem: { flex: 1, paddingVertical: 8, paddingHorizontal: 10 },
   sumTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  sumDot: { width: 18, height: 18, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
-  sumGlyph: { fontSize: 10, fontWeight: '700' },
-  sumNum: { fontSize: 22, fontWeight: '700' },
-  sumLabel: { fontSize: 11.5, fontWeight: '600', marginTop: 2 },
-  simNote: { borderWidth: 1, borderRadius: radius.sm, paddingVertical: 6, paddingHorizontal: space.md, marginBottom: space.md },
-  simNoteText: { fontSize: 12, lineHeight: 17 },
-  wideWrap: { flex: 1, flexDirection: 'row', width: '100%', maxWidth: 1400, alignSelf: 'center' },
+  sumDot: { width: 16, height: 16, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
+  sumGlyph: { fontSize: 9, fontWeight: '800' },
+  sumNum: { fontSize: 19, fontWeight: '800' },
+  sumLabel: { fontSize: 11.5, fontWeight: '600', marginTop: 1 },
+  simNoteText: { fontSize: 12, lineHeight: 17, marginBottom: space.md },
+  wideWrap: { flex: 1, flexDirection: 'row', width: '100%', maxWidth: 1360, alignSelf: 'center' },
   wideLeft: { flex: 1 },
   wideRight: { flex: 1, borderLeftWidth: 1 },
 });

@@ -94,7 +94,12 @@ function mapConnection(c) {
     operator: journey && journey.operator ? String(journey.operator) : null,
     product: (c.products && c.products[0]) || (journey ? `${journey.category} ${journey.number || ''}`.trim() : 'Zug'),
     platform: (c.from && c.from.platform) || null,
+    arrPlatform: (c.to && c.to.platform) || null,
     fromName: (c.from && c.from.station && c.from.station.name) || null,
+    toName: (c.to && c.to.station && c.to.station.name) || null,
+    direction: journey && journey.to ? String(journey.to) : null,
+    delay: c.from && typeof c.from.delay === 'number' && c.from.delay > 0 ? c.from.delay : null,
+    transfers: typeof c.transfers === 'number' ? c.transfers : null,
     capacity1st: toCapacity(c.capacity1st),
     capacity2nd: toCapacity(c.capacity2nd),
     tripId: journey ? (journey.trip && journey.trip.id) || journey.tripId || journey.id || null : null,
@@ -152,6 +157,8 @@ export async function fetchFormation({ tripId, date, station }) {
       offers,
       lowFloor: offers.indexOf('lowFloor') > -1,
       atEnd: !!(c.noPassageAhead || c.noPassageBehind),
+      noPassageAhead: !!c.noPassageAhead,
+      noPassageBehind: !!c.noPassageBehind,
       position: c.position || i + 1,
     });
   });

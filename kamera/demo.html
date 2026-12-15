@@ -53,6 +53,14 @@
   .flash { animation: flash .9s ease-out; }
   @keyframes flash { from { box-shadow:0 0 0 .8vh rgba(252,163,17,.9); } to { box-shadow:0 0 0 0 rgba(252,163,17,0); } }
   .off { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#C9D2E3; font-size:2vh; }
+  #phones { cursor:pointer; text-decoration:underline dotted; }
+  #phones.warn { color:#FCA311; font-weight:700; }
+  #lanbox { position:fixed; inset:0; background:rgba(10,18,40,.92); display:none; align-items:center; justify-content:center; z-index:50; }
+  #lanbox .in { background:#fff; color:#14213D; border-radius:2vh; padding:3vh 4vh; text-align:center; max-width:70vw; }
+  #lanbox h2 { margin:0 0 1vh; font-size:3.2vh; }
+  #lanbox p { margin:.8vh 0; font-size:2vh; }
+  #lanqr svg { width:38vh; height:38vh; }
+  #lanurl { font-family:Consolas,monospace; font-size:2.4vh; font-weight:700; }
 </style>
 </head>
 <body>
@@ -61,6 +69,13 @@
   <div class="sub" id="sub">Bestehende Sicherheitskamera + KI-Erkennung im Zug – Simulation mit PyBullet</div>
   <div class="live"><span id="phones" style="margin-right:2vh">Handys: –</span><span class="dot"></span><span id="clock">–</span></div>
 </header>
+<div id="lanbox" onclick="this.style.display='none'"><div class="in">
+  <h2>Handys ohne Internetdienst verbinden</h2>
+  <p>Handy ins <b>gleiche WLAN oder den gleichen Hotspot</b> wie dieser Laptop, dann QR-Code scannen.</p>
+  <div id="lanqr"></div>
+  <p id="lanurl">–</p>
+  <p style="font-size:1.6vh;color:#555">Kein Tageslimit: die Handys holen den Stand direkt vom Laptop. Klicken zum Schliessen.</p>
+</div></div>
 <main>
   <section class="left">
     <div class="card">
@@ -162,6 +177,15 @@ function drawStrip() {
   });
 }
 
+async function showLan() {
+  try {
+    const d = await fetch('/api/lan', { cache: 'no-store' }).then((r) => r.json());
+    document.getElementById('lanurl').textContent = d.url;
+    document.getElementById('lanqr').innerHTML = d.qr || '<p>(QR nicht verfügbar – Adresse abtippen)</p>';
+  } catch (e) {}
+  document.getElementById('lanbox').style.display = 'flex';
+}
+document.getElementById('phones').addEventListener('click', showLan);
 async function tick() {
   try {
     const r = await fetch('/api/demo', { cache: 'no-store' });
@@ -173,7 +197,10 @@ async function tick() {
     document.getElementById('cTaken').textContent = st.counts[1];
     document.getElementById('cBag').textContent = st.counts[2];
     document.getElementById('cRes').textContent = st.counts[3] || 0;
-    document.getElementById('phones').textContent = 'Handys: ' + (st.phones || '–');
+    const ph = document.getElementById('phones');
+    const limit = /Limit|Fehler/.test(st.phones || '');
+    ph.textContent = 'Handys: ' + (st.phones || '–') + (limit ? ' – hier klicken für WLAN-Modus' : '');
+    ph.className = limit ? 'warn' : '';
     document.getElementById('halt').textContent = `Halt: ${st.halt}`;
     document.getElementById('bAuto').className = st.auto ? 'on' : 'alt';
     document.getElementById('bPriv').className = st.privacy ? 'on' : 'alt';

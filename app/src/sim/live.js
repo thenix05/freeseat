@@ -38,8 +38,35 @@ function parse(raw) {
   }
 }
 
+/**
+ * WLAN-Modus: Die Seite wurde direkt vom Laptop geladen (http://<IP>:4000/freeseat/?lan=1).
+ * Dann holt das Handy den Stand direkt dort ab - ohne ntfy.sh und ohne Tageslimit.
+ */
+export function lanMode() {
+  if (typeof window === 'undefined' || !window.location) return false;
+  const { hostname, port, search, pathname } = window.location;
+  if (/^(localhost|127\.0\.0\.1)$/.test(hostname)) return false;
+  return /[?&]lan=1/.test(search || '') || (!!port && /^\/freeseat/.test(pathname || ''));
+}
+
+function lanPoller(onMsg) {
+  const base = window.location.origin;
+  const tick = async () => {
+    try {
+      const j = await fetch(`${base}/api/live`, { cache: 'no-store' }).then((r) => r.json());
+      if (j && j.payload) onMsg(j.payload);
+    } catch (e) {
+      // Laptop kurz nicht erreichbar
+    }
+  };
+  tick();
+  const timer = setInterval(tick, 1500);
+  return () => clearInterval(timer);
+}
+
 /** Startet das Mithoeren. onMsg(msg) bei jeder neuen Nachricht. Gibt eine Stopp-Funktion zurueck. */
 export function subscribeLive(onMsg) {
+  if (lanMode()) return lanPoller(onMsg);
   const topic = liveTopic();
   const base = `https://ntfy.sh/${topic}`;
   if (typeof EventSource === 'function') {

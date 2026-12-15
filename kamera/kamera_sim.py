@@ -21,6 +21,7 @@ import json
 import math
 import os
 import random
+import socket
 import sys
 import threading
 import time
@@ -130,7 +131,13 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         if path == "/api/live":
-            return self._json(200, {"status": LIVE.status(), "payload": LIVE.last_payload})
+            pl = LIVE.last_payload
+            if pl is not None:
+                pl = dict(pl, ts=int(time.time()))
+            return self._json(200, {"status": LIVE.status(), "payload": pl})
+        if path == "/api/lan":
+            url = lan_url()
+            return self._json(200, {"url": url, "qr": lan_qr_svg(url)})
         if path == "/api/demo":
             with LOCK:
                 d = dict(SHARED["demo"])
@@ -853,10 +860,49 @@ def mouse_ray(mx, my):
 # ----------------------------------------------------------------------------------------------
 # Hauptschleife
 # ----------------------------------------------------------------------------------------------
+def lan_ip():
+    """IP des Laptops im WLAN/Hotspot (es wird dabei nichts gesendet)."""
+    for target in ("10.255.255.255", "192.168.255.255", "8.8.8.8"):
+        try:
+            sk = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sk.connect((target, 1))
+            ip = sk.getsockname()[0]
+            sk.close()
+            if ip and not ip.startswith("127."):
+                return ip
+        except OSError:
+            pass
+    try:
+        return socket.gethostbyname(socket.gethostname())
+    except OSError:
+        return "127.0.0.1"
+
+
+def lan_url():
+    return f"http://{lan_ip()}:{PORT_USED[0]}/freeseat/?lan=1"
+
+
+def lan_qr_svg(url):
+    try:
+        import qrcode
+        import qrcode.image.svg
+        import io
+        img = qrcode.make(url, image_factory=qrcode.image.svg.SvgPathFillImage, box_size=10, border=2)
+        buf = io.BytesIO()
+        img.save(buf)
+        return buf.getvalue().decode("utf-8")
+    except Exception:
+        return None
+
+
+PORT_USED = [4000]
+
+
 class LivePublisher:
     """Schickt den Kamera-Status ueber ntfy.sh an alle Handys mit der FreeSeat-Webseite.
     ntfy.sh erlaubt ca. 250 Nachrichten pro Tag: darum nur bei Aenderungen (hoechstens alle 4 s)
-    und sonst alle 75 s ein Lebenszeichen."""
+    und sonst alle 120 s ein Lebenszeichen.
+    Ist das Limit erreicht, laufen die Handys im selben WLAN/Hotspot direkt ueber den Laptop weiter (/api/live)."""
 
     def __init__(self):
         self.topic = None
@@ -883,13 +929,13 @@ class LivePublisher:
         return f"live ({self.sent} gesendet)"
 
     def offer(self, payload, sig):
-        if not self.topic:
-            return
         with self.lock:
+            self.last_payload = payload
+            if not self.topic:
+                return
             if sig != self.last_sig:
                 self.last_sig = sig
                 self.pending = payload
-            self.last_payload = payload
 
     def _post(self, payload):
         import urllib.request
@@ -915,7 +961,7 @@ class LivePublisher:
             now = time.time()
             with self.lock:
                 due = self.pending is not None and now - self.last_sent >= 4.0
-                beat = self.pending is None and self.last_payload is not None and now - self.last_sent >= 75
+                beat = self.pending is None and self.last_payload is not None and now - self.last_sent >= 120
                 payload = self.pending if due else (self.last_payload if beat else None)
                 if payload is not None:
                     self.pending = None
@@ -925,6 +971,8 @@ class LivePublisher:
             try:
                 self._post(payload)
             except Exception as e:
+                if getattr(e, "code", None) == 429:
+                    self.sent = max(self.sent, self.cap)   # ntfy.sh meldet: Limit erreicht
                 self.error = str(e)[:60]
             self.last_sent = now
 
@@ -984,6 +1032,7 @@ def main():
     cam_scale = 2 if gui else 1      # Kamerabild in doppelter Aufloesung (mit Grafikkarte)
     ov_size = (720, 540) if gui else (320, 240)
 
+    PORT_USED[0] = a.port
     start_server(a.port)
     url = f"http://localhost:{a.port}/demo"
     print("=" * 70)

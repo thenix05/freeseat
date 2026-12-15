@@ -71,3 +71,10 @@ In der App eine Verbindung suchen, z. B. Zürich HB → St. Gallen mit dem IC 1,
 `web/` neu bauen: `cd ../app && npx expo export -p web`, dann `dist/` nach `kamera/web/` kopieren.
 
 Hinweis: Das ist eine Simulation, keine echte Kamera und kein echtes KI-Modell. Die Sitzbelegung in den anderen Wagen der App bleibt simuliert.
+
+## Wenn das ntfy.sh-Limit erreicht ist (WLAN-Modus)
+
+ntfy.sh erlaubt etwa 250 Nachrichten pro Tag. Ist das Limit erreicht, steht oben auf der Demo-Seite
+«Handys: Tageslimit erreicht – hier klicken für WLAN-Modus». Ein Klick zeigt einen QR-Code mit der Adresse
+des Laptops (`http://<IP>:4000/freeseat/?lan=1`). Handys im gleichen WLAN oder Hotspot holen den Stand dann
+direkt vom Laptop, ohne Internetdienst und ohne Limit. Windows muss Python in der Firewall erlauben.

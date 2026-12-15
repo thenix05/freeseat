@@ -2,11 +2,12 @@ FreeSeat - Deckenkamera-Simulation (PyBullet)
 =============================================
 
 Was es zeigt
-- Ein Wagen wird nach dem echten Sitzplan aufgebaut (derselbe Plan wie in der App).
-- Fahrgaeste steigen an Halten ein und aus, setzen sich, legen Rucksaecke und Jacken auf Sitze.
-- Deckenkameras ueber dem Gang messen ein Tiefenbild (wie eine 3D-Sicherheitskamera).
-- Pro Sitz wird ausgewertet: Person (hoch) / Gegenstand (niedrig) / frei.
+- Idee: die Sicherheitskameras, die schon in den Zuegen haengen, mitbenutzen.
+- Eine KI-Bilderkennung (z. B. YOLO) laeuft im Zug und erkennt pro Sitz: Person / Gegenstand / frei.
 - Nur dieser Status geht an die App, kein Bild. Die App zeigt ihn live im Sitzplan.
+- In der Simulation uebernimmt PyBullet die Rolle der KI (darum hier fehlerfrei; ein echtes Modell
+  macht Fehler). Rechtlich dienen die Kameras heute der Sicherheit (VueV-OeV) - eine Nutzung fuer
+  die Auslastung muesste geklaert werden.
 
 Starten
 1. Doppelklick auf START_Kamera.bat
@@ -25,8 +26,7 @@ Bedienung (auf der Demo-Seite)
 - Knoepfe / Tasten: Halt (H), Auto-Halte (A), Nur Status (P)
 
 Wichtig
-- Das ist eine Simulation, keine echte Kamera. Die Erkennung arbeitet mit der Hoehe ueber
-  dem Sitzpolster (Tiefenmessung), wie es eine 3D-Kamera in einem echten Zug koennte.
+- Das ist eine Simulation, keine echte Kamera und kein echtes KI-Modell.
 - Andere Wagen als der gewaehlte bleiben in der App simuliert (wie bisher).
 - Benoetigt: Python 3.12, pybullet, numpy, opencv-python. Port 4000 muss frei sein
   (START_Simulation.bat der alten Steuerung vorher schliessen).

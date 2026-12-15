@@ -1,28 +1,19 @@
 """
-FreeSeat - Deckenkamera-Simulation (PyBullet)
-=============================================
+FreeSeat - Sicherheitskamera + KI-Erkennung (Simulation mit PyBullet)
+=====================================================================
 
-Zeigt, wie FreeSeat in einem echten Wagen zu sitzgenauen Daten kommen koennte:
+Idee: Die Videokameras, die heute schon in den Zuegen haengen, werden mitbenutzt.
+Eine KI-Bilderkennung (z. B. YOLO) laeuft direkt im Zug und erkennt pro Sitz:
+    Person  -> besetzt
+    Tasche, Rucksack, Jacke  -> Gegenstand
+    nichts  -> frei
+Nur dieser Status geht an die App - kein Bild verlaesst den Zug.
 
-  1. Ein Wagen wird nach dem echten Sitzplan aus der App aufgebaut (FV-Dosto, Giruno ...).
-  2. Fahrgaeste steigen an Halten ein und aus, setzen sich, legen Taschen auf Sitze.
-  3. Deckenkameras ueber dem Gang nehmen ein Tiefenbild auf (wie eine 3D-/ToF-Kamera).
-  4. Die Auswertung laeuft "im Wagen": pro Sitz wird die Hoehe ueber dem Polster gemessen
-        > 0.92 m  -> besetzt (Oberkoerper/Kopf)
-        > 0.52 m  -> Gegenstand (Tasche, Jacke)
-        sonst     -> frei
-  5. Nur dieser Status (frei/besetzt/Gegenstand) wird an die App geschickt - kein Bild.
+In dieser Simulation uebernimmt PyBullet die Rolle der KI: fuer jeden Bildpunkt der Kamera
+ist bekannt, welches Objekt zu sehen ist. Ein echtes Modell waere nicht ganz so genau.
 
-Die App (http://localhost:4000/freeseat/) zeigt den Status live im Sitzplan.
-Sie meldet zurueck, welchen Wagen man gerade anschaut; die Simulation baut dann diesen Wagen auf.
-
-Tasten im PyBullet-Fenster oder im Kamera-Fenster:
-  Klick auf Sitz: frei -> Person -> Rucksack -> frei
-  H  naechster Halt sofort      A  automatische Halte an/aus      T  Taschen an/aus
-  P  Privatsphaere-Ansicht (nur Tiefenbild)      Q / Esc  beenden
-
-Start:  python kamera_sim.py            (mit Fenster)
-        python kamera_sim.py --headless (ohne Fenster, nur Server; zum Testen)
+Start:  python kamera_sim.py   -> Demo-Seite http://localhost:4000/demo (F11 = Vollbild)
+        python kamera_sim.py --headless   (ohne 3D-Fenster, zum Testen)
 """
 
 import argparse
@@ -553,9 +544,11 @@ class Coach:
 
     # --- Kamera-Auswertung --------------------------------------------------------------------
     def sense(self):
-        """Tiefenbild wie eine 3D-/ToF-Deckenkamera: ein Messstrahl pro Bildpunkt (64 x 48 pro Kamera).
-        Jeder gemessene Punkt wird dem Sitz zugeordnet, ueber dessen Sitzflaeche er liegt.
-        Pro Sitz: mehrere hohe Punkte (> 0.92 m) = Person, nur niedrige (> 0.52 m) = Gegenstand."""
+        """KI-Bilderkennung auf dem Bild der bestehenden Sicherheitskamera (simuliert).
+        Pro Bildpunkt sagt die "KI", was zu sehen ist: Person, Gegenstand oder Sitz/Wagen.
+        In der Simulation liefert PyBullet diese Antwort (welches Objekt der Bildpunkt trifft) -
+        das ersetzt ein trainiertes Modell wie YOLO. Jeder Bildpunkt wird dem Sitz zugeordnet,
+        auf dem er liegt; genug Personen-Punkte = besetzt, genug Gegenstands-Punkte = Gegenstand."""
         p.performCollisionDetection()
         gw, gh = 48, 36
         if not hasattr(self, "_rays"):
@@ -591,29 +584,34 @@ class Coach:
             hits.extend(p.rayTestBatch(self._starts[i:i + 16000], self._ends[i:i + 16000], numThreads=0))
         uid = np.fromiter((h[0] for h in hits), int, len(hits))
         pts = np.array([h[3] for h in hits], float)
+        # "KI-Klasse" pro Bildpunkt: 1 = Person, 2 = Gegenstand, 0 = Sitz/Wagen/Boden
+        person_ids = np.array([per.uid for per in self.persons] or [-9])
+        bag_ids = np.array([st.bag for st in self.seats if st.bag is not None] or [-9])
+        cls = np.where(np.isin(uid, person_ids), 1, np.where(np.isin(uid, bag_ids), 2, 0))
         pts[uid < 0] = np.nan
         n = len(self.seats)
-        c_all = np.zeros(n, int); c_high = np.zeros(n, int); c_obj = np.zeros(n, int)
+        c_all = np.zeros(n, int); c_person = np.zeros(n, int); c_bag = np.zeros(n, int)
         for ci, idx in enumerate(self._cam_seats):
             if not idx:
                 continue
-            P = pts[self._owner == ci]
-            P = P[~np.isnan(P[:, 0]) & (P[:, 2] > CUSHION_Z - 0.03)]
+            m = self._owner == ci
+            P, K = pts[m], cls[m]
+            ok = ~np.isnan(P[:, 0]) & (P[:, 2] > CUSHION_Z - 0.03)
+            P, K = P[ok], K[ok]
             if not len(P):
                 continue
             sxy = self._seat_xy[idx]
             d = np.abs(P[:, None, :2] - sxy[None, :, :])
             inside = (d[:, :, 0] < 0.25) & (d[:, :, 1] < 0.25)
-            z = P[:, 2:3]
             c_all[idx] += inside.sum(0)
-            c_high[idx] += (inside & (z > TH_PERSON)).sum(0)
-            c_obj[idx] += (inside & (z > TH_OBJECT)).sum(0)
+            c_person[idx] += (inside & (K[:, None] == 1)).sum(0)
+            c_bag[idx] += (inside & (K[:, None] == 2)).sum(0)
         for i, st in enumerate(self.seats):
             if c_all[i] < 3:
                 st.visible = False     # verdeckt: letzten Wert behalten
                 continue
             st.visible = True
-            st.detected = TAKEN if c_high[i] >= 2 else BAG if c_obj[i] >= 2 else FREE
+            st.detected = TAKEN if c_person[i] >= 3 else BAG if c_bag[i] >= 2 else FREE
 
     def render_cam(self, ci, renderer):
         cam = self.cams[ci]

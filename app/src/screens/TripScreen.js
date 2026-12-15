@@ -335,7 +335,7 @@ export default function TripScreen({ t, trip, live, sim }) {
         <View style={[s.camNote, { borderColor: t.accent }]}>
           <View style={[s.camDot, { backgroundColor: t.free }]} />
           <Text style={[s.camNoteText, { color: t.ink }]}>
-            Deckenkamera live: {camView.label} wird von {cam.cameras || 'den'} Kameras erfasst, Stand {cam.time || ''}. Ausgewertet im Wagen, nur der Status wird gesendet. (Simulation in PyBullet)
+            Kamera live: {camView.label} wird von {cam.cameras || 'den'} Sicherheitskameras erfasst, Stand {cam.time || ''}. Eine KI erkennt im Zug Person oder Gegenstand, gesendet wird nur der Status. (Simulation in PyBullet)
           </Text>
         </View>
       ) : (

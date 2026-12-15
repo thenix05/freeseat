@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FreeSeat – Deckenkamera-Demo</title>
+<title>FreeSeat – Kamera-Demo</title>
 <style>
   :root { --navy:#14213D; --orange:#FCA311; --free:#2E9E5B; --taken:#D64545; --bag:#F2C94C; --bg:#EEF1F5; --ink:#14213D; --muted:#4A5568; }
   * { box-sizing: border-box; }
@@ -58,7 +58,7 @@
 <body>
 <header>
   <h1>Free<span>Seat</span></h1>
-  <div class="sub" id="sub">Deckenkamera im Wagen – Simulation mit PyBullet</div>
+  <div class="sub" id="sub">Bestehende Sicherheitskamera + KI-Erkennung im Zug – Simulation mit PyBullet</div>
   <div class="live"><span class="dot"></span><span id="clock">–</span></div>
 </header>
 <main>
@@ -71,7 +71,7 @@
           <div class="off" id="camoff" style="display:none">Ansicht «nur Status»: kein Kamerabild</div>
         </div>
         <div class="label" id="camlabel">KAMERA 1</div>
-        <div class="rec"><i></i>REC · im Wagen ausgewertet</div>
+        <div class="rec"><i></i>Sicherheitskamera · KI im Zug</div>
       </div>
     </div>
     <div class="side">
@@ -81,7 +81,7 @@
         <div class="count"><span class="sw" style="background:var(--free)"></span><b id="cFree">0</b> frei</div>
         <div class="count"><span class="sw" style="background:var(--taken)"></span><b id="cTaken">0</b> besetzt (Person)</div>
         <div class="count"><span class="sw" style="background:var(--bag)"></span><b id="cBag">0</b> Gegenstand</div>
-        <div class="rule">Höhe über Polster: &gt; 0.92 m Person, &gt; 0.52 m Gegenstand. An die App geht nur der Status, nie ein Bild.<br><b>Klick auf Sitz:</b> frei → Person → Rucksack</div>
+        <div class="rule">Die KI (z. B. YOLO) erkennt im Kamerabild pro Sitz: Person oder Gegenstand. Läuft im Zug, an die App geht nur der Status, nie ein Bild.<br><b>Klick auf Sitz:</b> frei → Person → Rucksack</div>
         <div class="btns">
           <button id="bPrev" class="alt" title="Kamera zurück">◀</button>
           <button id="bNext" class="alt" title="Kamera weiter">▶</button>

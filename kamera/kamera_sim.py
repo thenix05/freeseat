@@ -65,7 +65,12 @@ SHARED = {
     "camera": None,         # wird von der Simulation gesetzt
     "pending_view": None,   # Wagenplan, den die App gerade zeigt
     "commands": [],
+    "seat_clicks": [],
+    "demo": {},
+    "cam_jpg": b"",
+    "ov_jpg": b"",
 }
+DEMO_FILE = os.path.join(HERE, "demo.html")
 
 
 def publish_camera(cam):
@@ -128,8 +133,35 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, state_payload())
         if path in ("/", "/freeseat"):
             self.send_response(302)
-            self.send_header("Location", "/freeseat/?sim=1")
+            self.send_header("Location", "/demo" if path == "/" else "/freeseat/?sim=1")
             self.end_headers()
+            return
+        if path == "/api/demo":
+            with LOCK:
+                d = dict(SHARED["demo"])
+            return self._json(200, d)
+        if path in ("/api/frame/cam.jpg", "/api/frame/ov.jpg"):
+            with LOCK:
+                data = SHARED["cam_jpg" if "cam" in path else "ov_jpg"]
+            self.send_response(200)
+            self._cors()
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        if path == "/demo":
+            try:
+                with open(DEMO_FILE, "rb") as f:
+                    data = f.read()
+            except OSError:
+                return self._json(404, {"error": "demo.html fehlt"})
+            self.send_response(200)
+            self._cors()
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
             return
         if path.startswith("/freeseat/"):
             rel = path[len("/freeseat/"):]
@@ -164,9 +196,16 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 SHARED["pending_view"] = body
             return self._json(200, {"ok": True})
-        if path == "/api/command":
+        if path in ("/api/command", "/api/cmd"):
+            t = str(body.get("type", ""))
+            if t == "cam":
+                t = f"cam:{int(body.get('value', 0))}"
             with LOCK:
-                SHARED["commands"].append(str(body.get("type", "")))
+                SHARED["commands"].append(t)
+            return self._json(200, {"ok": True})
+        if path == "/api/click":
+            with LOCK:
+                SHARED["seat_clicks"].append(str(body.get("n", "")))
             return self._json(200, {"ok": True})
         self._json(404, {"error": "unbekannt"})
 
@@ -705,9 +744,25 @@ def mouse_ray(mx, my):
 # ----------------------------------------------------------------------------------------------
 # Hauptschleife
 # ----------------------------------------------------------------------------------------------
+def encode_jpg(rgb, quality=82):
+    try:
+        import cv2
+        ok, buf = cv2.imencode(".jpg", cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR), [int(cv2.IMWRITE_JPEG_QUALITY), quality])
+        return buf.tobytes() if ok else b""
+    except Exception:
+        try:
+            from io import BytesIO
+            from PIL import Image
+            bio = BytesIO()
+            Image.fromarray(rgb).save(bio, "JPEG", quality=quality)
+            return bio.getvalue()
+        except Exception:
+            return b""
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--headless", action="store_true", help="ohne Fenster (Test)")
+    ap.add_argument("--headless", action="store_true", help="ohne 3D-Fenster (Test, langsamere Bilder)")
     ap.add_argument("--port", type=int, default=4000)
     ap.add_argument("--halt", type=float, default=30.0, help="Sekunden zwischen zwei Halten (mit A einschalten)")
     ap.add_argument("--fuellung", type=float, default=0.4, help="Anteil besetzter Sitze beim Start")
@@ -718,51 +773,38 @@ def main():
 
     gui = not a.headless
     if gui:
-        p.connect(p.GUI, options="--width=950 --height=700")
-        p.configureDebugVisualizer(p.COV_ENABLE_GUI, 0)
-        p.configureDebugVisualizer(p.COV_ENABLE_SHADOWS, 0)
-        p.configureDebugVisualizer(p.COV_ENABLE_RGB_BUFFER_PREVIEW, 0)
-        p.configureDebugVisualizer(p.COV_ENABLE_DEPTH_BUFFER_PREVIEW, 0)
-        p.configureDebugVisualizer(p.COV_ENABLE_SEGMENTATION_MARK_PREVIEW, 0)
+        p.connect(p.GUI, options="--width=640 --height=480")
+        for flag in (p.COV_ENABLE_GUI, p.COV_ENABLE_SHADOWS, p.COV_ENABLE_RGB_BUFFER_PREVIEW,
+                     p.COV_ENABLE_DEPTH_BUFFER_PREVIEW, p.COV_ENABLE_SEGMENTATION_MARK_PREVIEW):
+            p.configureDebugVisualizer(flag, 0)
     else:
         p.connect(p.DIRECT)
     renderer = p.ER_BULLET_HARDWARE_OPENGL if gui else p.ER_TINY_RENDERER
-
-    cv2 = None
-    if gui:
-        try:
-            import cv2 as _cv2
-            cv2 = _cv2
-        except Exception:
-            print("Hinweis: opencv-python fehlt, Kamera-Fenster wird nicht gezeigt.")
+    cam_scale = 2 if gui else 1      # Kamerabild in doppelter Aufloesung (mit Grafikkarte)
+    ov_size = (720, 540) if gui else (320, 240)
 
     start_server(a.port)
-    url = f"http://localhost:{a.port}/freeseat/?sim=1"
+    url = f"http://localhost:{a.port}/demo"
     print("=" * 70)
     print(" FreeSeat Deckenkamera-Simulation laeuft")
-    print(f" App mit Kamera-Daten:  {url}")
-    print(" In der App Verbindung suchen und Zug oeffnen: der gewaehlte Wagen wird hier aufgebaut.")
-    print(" Im Kamera-Fenster auf einen Sitz klicken: frei -> Person -> Rucksack -> frei")
-    print(" Tasten: H = Halt, A = automatische Halte, P = Ansicht, Q = Ende")
+    print(f" Demo-Seite (alles auf einem Bildschirm):  {url}")
+    print(" Im Browser F11 druecken = Vollbild. Das 3D-Fenster einfach dahinter lassen (nicht minimieren).")
+    print(" Auf einen Sitz im Kamerabild klicken: frei -> Person -> Rucksack -> frei")
     print("=" * 70)
-    if gui and not a.no_browser:
+    if not a.no_browser:
         try:
             import webbrowser
             webbrowser.open(url)
         except Exception:
             pass
 
-    def set_view(c, ci=0):
-        if gui and c.cams:
-            p.resetDebugVisualizerCamera(cameraDistance=5.0, cameraYaw=40, cameraPitch=-48,
-                                         cameraTargetPosition=[c.cams[ci]["x"], c.B / 2, 0.4])
-
     def build(v):
         c = Coach(v, gui)
         c.fill(a.fuellung, True)
         if gui:
             p.configureDebugVisualizer(p.COV_ENABLE_RENDERING, 1)
-        set_view(c)
+            p.resetDebugVisualizerCamera(cameraDistance=5.0, cameraYaw=40, cameraPitch=-48,
+                                         cameraTargetPosition=[c.cams[0]["x"] if c.cams else 0, c.B / 2, 0.4])
         c.sense()
         return c
 
@@ -772,17 +814,11 @@ def main():
     privacy = False
     auto = a.auto
     stop_i = 0
-    next_halt = time.time() + a.halt
-    clicks = []
     sel = 0
-    cam_rgb = None
-    t_sense = t_img = t_panel = t_pub = 0.0
+    next_halt = time.time() + a.halt
+    cam_frame = ov_frame = 0
+    t_sense = t_cam = t_ov = t_pub = 0.0
     t0 = last = time.time()
-    win = "FreeSeat Deckenkamera"
-
-    def on_mouse(event, x, y, flags, param):
-        if event == 1:   # cv2.EVENT_LBUTTONDOWN
-            clicks.append((x, y))
 
     while True:
         now = time.time()
@@ -796,50 +832,40 @@ def main():
             SHARED["pending_view"] = None
             cmds = SHARED["commands"][:]
             SHARED["commands"].clear()
+            seat_clicks = SHARED["seat_clicks"][:]
+            SHARED["seat_clicks"].clear()
         if pv and (pv.get("planKey"), pv.get("deck"), pv.get("label")) != (view.get("planKey"), view.get("deck"), view.get("label")):
             view = pv
             coach = build(view)
+            sel = min(sel, len(coach.cams) - 1) if coach.cams else 0
             sel = 0
-            cam_rgb = None
+            t_cam = t_ov = 0
             print(f"Wagen aus der App: {view.get('label')} ({view.get('name')}, {view.get('deck')}) - {len(coach.seats)} Sitze, {len(coach.cams)} Kameras")
-            if cv2 is not None:
-                try:
-                    cv2.destroyWindow(win)
-                except Exception:
-                    pass
-                main._win = False
 
-        keys = set(c[:1].lower() for c in cmds if c)
         changed = False
+        keys = set()
+        for c in cmds:
+            if c.startswith("cam:"):
+                try:
+                    sel = max(0, min(len(coach.cams) - 1, int(c[4:])))
+                except ValueError:
+                    pass
+                t_cam = t_ov = 0
+                changed = True
+            elif c:
+                keys.add(c[:1].lower())
         if gui:
-            for k, st in p.getKeyboardEvents().items():
-                if st & p.KEY_WAS_TRIGGERED and 0 < k < 256:
+            for k, ks in p.getKeyboardEvents().items():
+                if ks & p.KEY_WAS_TRIGGERED and 0 < k < 256:
                     keys.add(chr(k).lower())
-            for e in p.getMouseEvents():
-                if e[0] == 2 and e[3] == 0 and (e[4] & p.KEY_WAS_TRIGGERED):
-                    hit = mouse_ray(e[1], e[2])
-                    st = coach.seat_for_body(hit) if hit is not None else None
-                    if st is not None:
-                        coach.cycle_seat(st)
-                        changed = True
-        while clicks:
-            x, y = clicks.pop(0)
-            done = False
-            for poly, st in PANEL_HITS:
-                if cv2 is not None and cv2.pointPolygonTest(poly.astype(np.int32), (float(x), float(y)), False) >= 0:
-                    coach.cycle_seat(st)
-                    changed = done = True
-                    break
-            if not done:
-                for xa, xb, ya, yb, ci in STRIP_HITS:
-                    if xa <= x <= xb and ya <= y <= yb:
-                        sel = ci
-                        cam_rgb = None
-                        set_view(coach, sel)
-                        changed = True
-                        break
+        by_n = {st.n: st for st in coach.seats}
+        for n in seat_clicks:
+            st = by_n.get(n)
+            if st is not None:
+                coach.cycle_seat(st)
+                changed = True
 
-        if "q" in keys or "\x1b" in keys:
+        if "q" in keys:
             break
         if "t" in keys:
             bags = not bags
@@ -847,16 +873,9 @@ def main():
             changed = True
         if "p" in keys:
             privacy = not privacy
-        for d in "123456789":
-            if d in keys and int(d) <= len(coach.cams):
-                sel = int(d) - 1
-                cam_rgb = None
-                set_view(coach, sel)
-                changed = True
         if "a" in keys:
             auto = not auto
             next_halt = now + a.halt
-            print("Automatische Halte:", "an" if auto else "aus")
         if "h" in keys or (auto and now >= next_halt):
             stop_i = (stop_i + 1) % len(STOPS)
             n = len(coach.seats)
@@ -867,12 +886,37 @@ def main():
         walking = any(per.path for per in coach.persons)
         coach.move(dt)
 
-        # Auswertung: sofort nach einem Klick, sonst alle 0.4 s (beim Gehen) bzw. 1 s
         if changed or now - t_sense > (0.4 if walking else 1.0):
             t_sense = now
             coach.sense()
             t_pub = 0
-        if now - t_pub > 0.5:
+
+        # Bilder fuer die Demo-Seite
+        if coach.cams and not privacy and (changed or now - t_cam > 0.15):
+            t_cam = now
+            cam = coach.cams[sel]
+            _, _, rgb, _, _ = p.getCameraImage(cam["w"] * cam_scale, cam["h"] * cam_scale, cam["view"], cam["proj"],
+                                               renderer=renderer, flags=p.ER_NO_SEGMENTATION_MASK)
+            rgb = np.reshape(np.array(rgb, dtype=np.uint8), (cam["h"] * cam_scale, cam["w"] * cam_scale, 4))[:, :, :3]
+            jpg = encode_jpg(rgb)
+            if jpg:
+                cam_frame += 1
+                with LOCK:
+                    SHARED["cam_jpg"] = jpg
+        if coach.cams and (changed or now - t_ov > (0.25 if gui else 1.5)):
+            t_ov = now
+            tx = coach.cams[sel]["x"]
+            v = p.computeViewMatrixFromYawPitchRoll([tx, coach.aisle, 0.5], 5.2, 35, -38, 0, 2)
+            pr = p.computeProjectionMatrixFOV(55, ov_size[0] / ov_size[1], 0.1, 40)
+            _, _, rgb, _, _ = p.getCameraImage(ov_size[0], ov_size[1], v, pr, renderer=renderer, flags=p.ER_NO_SEGMENTATION_MASK)
+            rgb = np.reshape(np.array(rgb, dtype=np.uint8), (ov_size[1], ov_size[0], 4))[:, :, :3]
+            jpg = encode_jpg(rgb, 80)
+            if jpg:
+                ov_frame += 1
+                with LOCK:
+                    SHARED["ov_jpg"] = jpg
+
+        if now - t_pub > 0.3:
             t_pub = now
             stamp = time.strftime("%H:%M:%S")
             publish_camera({
@@ -880,36 +924,25 @@ def main():
                 "cameras": len(coach.cams), "time": stamp,
                 "seats": {st.n: st.detected for st in coach.seats},
             })
+            n = max(1, len(coach.cams))
+            cam = coach.cams[sel] if coach.cams else {"w": 192, "h": 144}
+            demo = {
+                "time": stamp, "label": view.get("label"), "name": view.get("name"),
+                "sel": sel, "ncams": len(coach.cams), "cam_w": cam["w"], "cam_h": cam["h"],
+                "seats": [{"n": st.n, "state": st.detected, "poly": np.round(coach.seat_poly(st), 1).tolist()}
+                          for st in coach.seats if st.cam == sel],
+                "all": [{"n": st.n, "x": round(st.cx, 2), "y": round(st.cy, 2), "state": st.detected} for st in coach.seats],
+                "zones": [[round(i * coach.L / n, 2), round((i + 1) * coach.L / n, 2)] for i in range(n)],
+                "L": round(coach.L, 2), "B": round(coach.B, 2), "aisle": round(coach.aisle, 2),
+                "counts": [sum(1 for st in coach.seats if st.detected == k) for k in (FREE, TAKEN, BAG)],
+                "halt": STOPS[stop_i], "auto": auto, "privacy": privacy,
+                "cam_frame": cam_frame, "ov_frame": ov_frame,
+            }
+            with LOCK:
+                SHARED["demo"] = demo
             if a.headless and int(now - t0) % 5 == 0:
-                cnt = [sum(1 for st in coach.seats if st.detected == k) for k in (FREE, TAKEN, BAG)]
-                print(f"{view.get('label')}  frei {cnt[0]}  besetzt {cnt[1]}  Gegenstand {cnt[2]}  {stamp}")
+                print(f"{view.get('label')}  frei {demo['counts'][0]}  besetzt {demo['counts'][1]}  Gegenstand {demo['counts'][2]}  {stamp}")
 
-        if cv2 is not None:
-            if not privacy and now - t_img > 0.15 and coach.cams:
-                t_img = now
-                cam_rgb = coach.render_cam(sel, renderer)
-            if now - t_panel > 0.15 or changed:
-                t_panel = now
-                info = (f"{view.get('label')} - {str(view.get('name', ''))[:38]}   Halt: {STOPS[stop_i]}   "
-                        f"Auto-Halte {'an' if auto else 'aus'}   {time.strftime('%H:%M:%S')}")
-                panel = draw_panel(cv2, coach, sel, cam_rgb, privacy, info)
-                try:
-                    if not getattr(main, "_win", False):
-                        cv2.namedWindow(win, cv2.WINDOW_AUTOSIZE)
-                        cv2.moveWindow(win, 960, 0)
-                        cv2.setMouseCallback(win, on_mouse)
-                        main._win = True
-                    cv2.imshow(win, panel)
-                except Exception as e:
-                    print("Kamera-Fenster nicht moeglich:", e)
-                    cv2 = None
-            if cv2 is not None:
-                k = cv2.waitKey(1) & 0xFF
-                if k in (ord("q"), 27):
-                    break
-                if k in (ord("p"), ord("h"), ord("t"), ord("a")) or ord("1") <= k <= ord("9"):
-                    with LOCK:
-                        SHARED["commands"].append(chr(k))
         time.sleep(1 / 90 if gui else 0.02)
 
     p.disconnect()

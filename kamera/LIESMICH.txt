@@ -11,22 +11,18 @@ Was es zeigt
 Starten
 1. Doppelklick auf START_Kamera.bat
    (beim ersten Mal wird PyBullet installiert, das dauert)
-2. Es oeffnen sich: das 3D-Fenster (PyBullet), das Kamera-Fenster und der Browser
-   mit der App: http://localhost:4000/freeseat/?sim=1
-3. In der App eine Verbindung suchen (z. B. Zuerich HB -> St. Gallen, IC 1) und oeffnen.
-   Der Wagen, den die App zeigt, wird in PyBullet aufgebaut.
-   Oben rechts in der App steht "Kamera verbunden", ueber dem Sitzplan "Deckenkamera live".
+2. Der Browser oeffnet die Demo-Seite: http://localhost:4000/demo
+   -> F11 = Vollbild. Darauf ist alles: Deckenkamera, 3D-Wagen, Wagenplan und die App.
+3. Das kleine PyBullet-Fenster einfach dahinter lassen, NICHT minimieren
+   (es rechnet die Bilder mit der Grafikkarte).
+4. In der App rechts (im Handy) eine Verbindung suchen, z. B. Zuerich HB -> St. Gallen, IC 1, und oeffnen.
+   Der Wagen aus der App wird in PyBullet aufgebaut. In der App steht "Kamera verbunden".
 
-Bedienung (im Kamera-Fenster)
-- Grosses Bild = eine Deckenkamera, Rahmen um jeden Sitz: gruen frei, rot Person, gelb Gegenstand
+Bedienung (auf der Demo-Seite)
 - Klick auf einen Sitz im Kamerabild:  frei -> Person -> Rucksack -> frei
-  -> die App zeigt die Aenderung nach ca. 1-2 Sekunden
-- Klick auf den Wagenplan unten (oder Taste 1-9): andere Kamera, das 3D-Fenster faehrt mit
-- H  naechster Halt (Leute steigen aus und ein)
-- A  automatische Halte an/aus (startet AUS)
-- P  Ansicht: nur Status ohne Kamerabild (zeigt, was die App bekommt)
-- Q  beenden
-- 3D-Fenster: Mausrad = zoomen, Ctrl + linke Maus = drehen
+  -> die App zeigt die Aenderung nach ca. 1-2 Sekunden (im Handy zum Sitzplan scrollen)
+- Klick auf den Wagenplan unten oder Pfeiltasten links/rechts: andere Kamera
+- Knoepfe / Tasten: Halt (H), Auto-Halte (A), Nur Status (P)
 
 Wichtig
 - Das ist eine Simulation, keine echte Kamera. Die Erkennung arbeitet mit der Hoehe ueber

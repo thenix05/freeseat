@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FreeSeat – Deckenkamera-Demo</title>
+<style>
+  :root { --navy:#14213D; --orange:#FCA311; --free:#2E9E5B; --taken:#D64545; --bag:#F2C94C; --bg:#EEF1F5; --ink:#14213D; --muted:#4A5568; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--ink); font-family: Inter, "Segoe UI", Arial, sans-serif; overflow:hidden; }
+  header { height:7vh; background:var(--navy); color:#fff; display:flex; align-items:center; gap:2vh; padding:0 2.5vh; }
+  header h1 { margin:0; font-size:3.2vh; font-weight:700; letter-spacing:-0.01em; }
+  header h1 span { color:var(--orange); }
+  header .sub { font-size:1.9vh; color:#C9D2E3; }
+  header .live { margin-left:auto; display:flex; align-items:center; gap:1vh; font-size:1.9vh; color:#C9D2E3; }
+  header .dot { width:1.4vh; height:1.4vh; border-radius:50%; background:#E5484D; box-shadow:0 0 0 0.5vh rgba(229,72,77,.25); }
+  main { height:93vh; display:flex; overflow:hidden; gap:2vh; padding:2vh 2.5vh; }
+  .left { flex:1; min-width:0; display:grid; grid-template-columns: minmax(0,1fr) 38vh; grid-template-rows: minmax(0,1fr) 17vh; gap:2vh; }
+  .card { background:#fff; border-radius:1.4vh; box-shadow:0 0.3vh 1.2vh rgba(20,33,61,.08); overflow:hidden; position:relative; }
+  .label { position:absolute; left:1.4vh; top:1.2vh; background:rgba(20,33,61,.82); color:#fff; font-size:1.7vh; font-weight:700; padding:.5vh 1.1vh; border-radius:.7vh; z-index:3; letter-spacing:.04em; }
+  .camwrap { position:relative; width:100%; height:100%; background:#1c2333; display:flex; align-items:center; justify-content:center; }
+  .camstage { position:relative; }
+  .camstage img, .camstage svg { position:absolute; inset:0; width:100%; height:100%; }
+  .camstage img { object-fit:fill; image-rendering:auto; }
+  .rec { position:absolute; right:1.6vh; top:1.4vh; z-index:3; color:#fff; font-size:1.6vh; display:flex; gap:.8vh; align-items:center; font-weight:600; }
+  .rec i { width:1.3vh; height:1.3vh; border-radius:50%; background:#E5484D; display:inline-block; animation: blink 1.2s steps(2) infinite; }
+  @keyframes blink { 50% { opacity:.25 } }
+  .seat { cursor:pointer; transition: fill .25s, stroke .25s; }
+  .seat:hover { stroke-width:1.4; }
+  .seatno { pointer-events:none; font-weight:700; paint-order:stroke; stroke:#000; stroke-width:1.2px; fill:#fff; }
+  .side { display:flex; flex-direction:column; gap:2vh; min-height:0; }
+  .ov { height:25vh; flex:none; }
+  .ov img { width:100%; height:100%; object-fit:cover; display:block; }
+  .info { flex:1; padding:1.8vh 2vh; display:flex; flex-direction:column; gap:1.1vh; min-height:0; }
+  .info h2 { margin:0; font-size:2.3vh; }
+  .count { display:flex; align-items:center; gap:1.2vh; font-size:2vh; }
+  .count b { font-size:2.7vh; min-width:5vh; text-align:right; }
+  .sw { width:2.2vh; height:2.2vh; border-radius:.5vh; flex:none; }
+  .rule { font-size:1.55vh; color:var(--muted); line-height:1.45; border-top:1px solid #E2E6EC; padding-top:1.2vh; }
+  .btns { display:flex; flex-wrap:wrap; gap:1vh; margin-top:auto; }
+  button { font:inherit; font-size:1.75vh; font-weight:600; border:0; border-radius:1vh; padding:1.1vh 1.5vh; background:var(--navy); color:#fff; cursor:pointer; }
+  button.alt { background:#E2E6EC; color:var(--ink); }
+  button.on { background:var(--orange); color:var(--ink); }
+  .strip { grid-column: 1 / span 2; padding:1.6vh 2vh 1.2vh; display:flex; flex-direction:column; gap:.8vh; }
+  .strip .t { font-size:1.8vh; font-weight:700; display:flex; gap:2vh; align-items:baseline; }
+  .strip .t span { font-weight:400; color:var(--muted); font-size:1.6vh; }
+  .strip svg { flex:1; width:100%; min-height:0; }
+  .camzone { cursor:pointer; }
+  .phone { flex:none; width:42vh; height:100%; display:flex; flex-direction:column; align-items:center; gap:1vh; }
+  .phone .cap { font-size:1.8vh; font-weight:700; color:var(--ink); }
+  .frame { height:85vh; width:calc(85vh * 390 / 844 + 2.2vh); border:1.1vh solid #0d1424; border-radius:4.5vh; overflow:hidden; background:#fff; box-shadow:0 1vh 3vh rgba(20,33,61,.25); position:relative; }
+  .frame iframe { position:absolute; left:0; top:0; width:390px; height:844px; border:0; transform-origin:0 0; }
+  .flash { animation: flash .9s ease-out; }
+  @keyframes flash { from { box-shadow:0 0 0 .8vh rgba(252,163,17,.9); } to { box-shadow:0 0 0 0 rgba(252,163,17,0); } }
+  .off { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#C9D2E3; font-size:2vh; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Free<span>Seat</span></h1>
+  <div class="sub" id="sub">Deckenkamera im Wagen – Simulation mit PyBullet</div>
+  <div class="live"><span class="dot"></span><span id="clock">–</span></div>
+</header>
+<main>
+  <section class="left">
+    <div class="card">
+      <div class="camwrap">
+        <div class="camstage" id="stage">
+          <img id="cam" alt="Bild der Deckenkamera">
+          <svg id="ovl" viewBox="0 0 192 144" preserveAspectRatio="none"></svg>
+          <div class="off" id="camoff" style="display:none">Ansicht «nur Status»: kein Kamerabild</div>
+        </div>
+        <div class="label" id="camlabel">KAMERA 1</div>
+        <div class="rec"><i></i>REC · im Wagen ausgewertet</div>
+      </div>
+    </div>
+    <div class="side">
+      <div class="card ov"><div class="label">3D-WAGEN</div><img id="ov" alt="3D-Ansicht des Wagens"></div>
+      <div class="card info">
+        <h2 id="wagen">Wagen</h2>
+        <div class="count"><span class="sw" style="background:var(--free)"></span><b id="cFree">0</b> frei</div>
+        <div class="count"><span class="sw" style="background:var(--taken)"></span><b id="cTaken">0</b> besetzt (Person)</div>
+        <div class="count"><span class="sw" style="background:var(--bag)"></span><b id="cBag">0</b> Gegenstand</div>
+        <div class="rule">Höhe über Polster: &gt; 0.92 m Person, &gt; 0.52 m Gegenstand. An die App geht nur der Status, nie ein Bild.<br><b>Klick auf Sitz:</b> frei → Person → Rucksack</div>
+        <div class="btns">
+          <button id="bPrev" class="alt" title="Kamera zurück">◀</button>
+          <button id="bNext" class="alt" title="Kamera weiter">▶</button>
+          <button id="bHalt">Halt</button>
+          <button id="bAuto" class="alt">Auto-Halte</button>
+          <button id="bPriv" class="alt">Nur Status</button>
+        </div>
+      </div>
+    </div>
+    <div class="card strip">
+      <div class="t">Ganzer Wagen <span>Klick = Kamera wählen</span><span id="halt"></span></div>
+      <svg id="strip" preserveAspectRatio="xMidYMid meet"></svg>
+    </div>
+  </section>
+  <section class="phone">
+    <div class="cap">FreeSeat-App (live)</div>
+    <div class="frame" id="frame"><iframe id="app" src="/freeseat/?sim=1" title="FreeSeat-App"></iframe></div>
+  </section>
+</main>
+<script>
+const COL = ['#2E9E5B', '#D64545', '#F2C94C'];
+const NS = 'http://www.w3.org/2000/svg';
+let st = null, camId = -1, ovId = -1, lastStates = {};
+
+function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+function post(url, body) { return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).catch(() => {}); }
+
+function fitCam() {
+  const w = document.querySelector('.camwrap'), st = document.getElementById('stage');
+  const W = w.clientWidth, H = w.clientHeight; const ww = Math.min(W, H * 4 / 3);
+  st.style.width = ww + 'px'; st.style.height = (ww * 3 / 4) + 'px';
+}
+function fitPhone() { fitCam();
+  const f = document.getElementById('frame'), i = document.getElementById('app');
+  const w = f.clientWidth; i.style.transform = `scale(${w / 390})`; i.style.height = (f.clientHeight * 390 / w) + 'px';
+}
+window.addEventListener('resize', fitPhone);
+
+function drawOverlay() {
+  const svg = document.getElementById('ovl');
+  svg.setAttribute('viewBox', `0 0 ${st.cam_w} ${st.cam_h}`);
+  svg.innerHTML = '';
+  const fs = st.cam_w / 34;
+  st.seats.forEach(s => {
+    const pts = s.poly.map(q => q.join(',')).join(' ');
+    const c = COL[s.state];
+    const g = el('g', {}, svg);
+    const poly = el('polygon', { points: pts, class: 'seat', fill: st.privacy || s.state ? c : 'transparent', 'fill-opacity': st.privacy ? 0.85 : 0.33, stroke: c, 'stroke-width': 0.9 }, g);
+    poly.addEventListener('click', () => { post('/api/click', { n: s.n }); });
+    const cx = s.poly.reduce((a, q) => a + q[0], 0) / s.poly.length, cy = s.poly.reduce((a, q) => a + q[1], 0) / s.poly.length;
+    const t = el('text', { x: cx, y: cy + fs * 0.35, 'text-anchor': 'middle', 'font-size': fs, class: 'seatno' }, g);
+    t.textContent = s.n;
+    if (lastStates[s.n] !== undefined && lastStates[s.n] !== s.state) { poly.classList.add('flash'); }
+    lastStates[s.n] = s.state;
+  });
+}
+
+function drawStrip() {
+  const svg = document.getElementById('strip');
+  const L = st.L, B = st.B;
+  svg.setAttribute('viewBox', `-0.2 -0.2 ${L + 0.4} ${B + 0.4}`);
+  svg.innerHTML = '';
+  el('rect', { x: 0, y: 0, width: L, height: B, rx: 0.4, fill: '#E2E6EC' }, svg);
+  el('rect', { x: 0, y: st.aisle - 0.3, width: L, height: 0.6, fill: '#CDD3DC' }, svg);
+  st.all.forEach(s => { el('rect', { x: s.x - 0.21, y: s.y - 0.21, width: 0.42, height: 0.42, rx: 0.06, fill: COL[s.state] }, svg); });
+  st.zones.forEach((z, i) => {
+    const r = el('rect', { x: z[0], y: -0.12, width: z[1] - z[0], height: B + 0.24, rx: 0.2, class: 'camzone',
+      fill: i === st.sel ? 'rgba(252,163,17,0.10)' : 'transparent', stroke: i === st.sel ? '#FCA311' : 'transparent', 'stroke-width': 0.09 }, svg);
+    r.addEventListener('click', () => post('/api/cmd', { type: 'cam', value: i }));
+    const t = el('text', { x: (z[0] + z[1]) / 2, y: B - 0.15, 'text-anchor': 'middle', 'font-size': 0.42, fill: i === st.sel ? '#B7791F' : '#7A8597', 'font-weight': 700, 'pointer-events': 'none' }, svg);
+    t.textContent = 'K' + (i + 1);
+  });
+}
+
+async function tick() {
+  try {
+    const r = await fetch('/api/demo', { cache: 'no-store' });
+    st = await r.json();
+    document.getElementById('clock').textContent = st.time;
+    document.getElementById('wagen').textContent = `${st.label} · ${st.name || ''}`.slice(0, 48);
+    document.getElementById('camlabel').textContent = `KAMERA ${st.sel + 1} / ${st.ncams}`;
+    document.getElementById('cFree').textContent = st.counts[0];
+    document.getElementById('cTaken').textContent = st.counts[1];
+    document.getElementById('cBag').textContent = st.counts[2];
+    document.getElementById('halt').textContent = `Halt: ${st.halt}`;
+    document.getElementById('bAuto').className = st.auto ? 'on' : 'alt';
+    document.getElementById('bPriv').className = st.privacy ? 'on' : 'alt';
+    document.getElementById('camoff').style.display = st.privacy ? 'flex' : 'none';
+    document.getElementById('cam').style.visibility = st.privacy ? 'hidden' : 'visible';
+    if (st.cam_frame !== camId) { camId = st.cam_frame; document.getElementById('cam').src = '/api/frame/cam.jpg?f=' + camId; }
+    if (st.ov_frame !== ovId) { ovId = st.ov_frame; document.getElementById('ov').src = '/api/frame/ov.jpg?f=' + ovId; }
+    drawOverlay();
+    drawStrip();
+  } catch (e) { document.getElementById('clock').textContent = 'Simulation nicht erreichbar'; }
+}
+document.getElementById('bPrev').onclick = () => post('/api/cmd', { type: 'cam', value: (st.sel - 1 + st.ncams) % st.ncams });
+document.getElementById('bNext').onclick = () => post('/api/cmd', { type: 'cam', value: (st.sel + 1) % st.ncams });
+document.getElementById('bHalt').onclick = () => post('/api/cmd', { type: 'h' });
+document.getElementById('bAuto').onclick = () => post('/api/cmd', { type: 'a' });
+document.getElementById('bPriv').onclick = () => post('/api/cmd', { type: 'p' });
+document.addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (k === 'arrowright') document.getElementById('bNext').click();
+  else if (k === 'arrowleft') document.getElementById('bPrev').click();
+  else if (['h', 'a', 'p'].includes(k)) post('/api/cmd', { type: k });
+});
+fitPhone(); setTimeout(fitPhone, 500);
+tick(); setInterval(tick, 300);
+</script>
+</body>
+</html>

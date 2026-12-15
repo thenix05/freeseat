@@ -6,6 +6,10 @@ import Constants from 'expo-constants';
  * automatisch aus der Adresse des Expo-Servers uebernommen (z. B. 172.20.10.2).
  */
 function simUrl() {
+  // Im Browser, wenn die Seite von der Simulation selbst ausgeliefert wird (localhost:4000/freeseat/)
+  if (typeof window !== 'undefined' && window.location && /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname) && window.location.port && /^\/freeseat/.test(window.location.pathname)) {
+    return window.location.origin;
+  }
   const hostUri =
     (Constants.expoConfig && Constants.expoConfig.hostUri) ||
     (Constants.expoGoConfig && Constants.expoGoConfig.debuggerHost) ||

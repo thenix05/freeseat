@@ -169,7 +169,7 @@ export default function ConnectionsScreen({ t, onOpenTrip, onSourceChange }) {
   }, []);
 
   return (
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl }}>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
       <Text style={[s.h2, { color: t.ink }]}>Verbindung suchen</Text>
 
       <View style={[s.card, { backgroundColor: t.surface }]}>
@@ -183,7 +183,7 @@ export default function ConnectionsScreen({ t, onOpenTrip, onSourceChange }) {
           style={[s.locate, { borderColor: t.line }]}
         >
           <Text style={{ color: t.ink, fontSize: 14, fontWeight: '600' }}>
-            {locating ? 'Standort wird gesucht …' : '📍 Abfahrt ab meinem Standort'}
+            {locating ? 'Standort wird gesucht …' : 'Abfahrt ab meinem Standort'}
           </Text>
         </Pressable>
         <View style={[s.fields, { marginTop: space.md }]}>

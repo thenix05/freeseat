@@ -56,7 +56,10 @@ export function formatMinutes(total) {
 
 export function formatDuration(mins) {
   if (mins == null) return '-';
-  return mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`;
+  if (mins < 60) return `${mins} min`;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return m ? `${h} h ${m} min` : `${h} h`;
 }
 
 function mapJourney(connection) {

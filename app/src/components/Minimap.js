@@ -4,7 +4,7 @@ import { SEAT, SEAT_NAME, SEAT_GLYPH } from '../sim/engine';
 import { getPlan, PLAN_SOURCE } from '../data/seatmaps';
 import { space, radius } from '../theme';
 
-function seatColors(t, state) {
+export function seatColors(t, state) {
   if (state === SEAT.FREE) return { bg: t.free, fg: t.onSeat };
   if (state === SEAT.TAKEN) return { bg: t.taken, fg: t.onSeat };
   if (state === SEAT.BAG) return { bg: t.bag, fg: t.onBag };
@@ -235,6 +235,9 @@ export default function Minimap({ t, coach, entry, deck, onDeck, onSeatPress, se
         ]}
       >
         <Text style={[s.seatNo, { color: c.fg, fontSize: u < 26 ? 10 : 12 }]}>{p.n}</Text>
+        {state !== SEAT.FREE ? (
+          <Text style={[s.seatGlyph, { color: c.fg }]} accessible={false}>{SEAT_GLYPH[state]}</Text>
+        ) : null}
       </Pressable>
     );
   });
@@ -282,10 +285,6 @@ export default function Minimap({ t, coach, entry, deck, onDeck, onSeatPress, se
         </View>
       </View>
 
-      <Text style={[s.foot, { color: t.muted }]}>
-        {counts[SEAT.FREE]} frei · {counts[SEAT.BAG]} Gegenstand · {counts[SEAT.RESERVED]} reserviert ·{' '}
-        {counts[SEAT.TAKEN]} besetzt
-      </Text>
       <Text style={[s.source, { color: t.muted }]}>
         {PLAN_SOURCE} · {plan.famLabel} · Typ {plan.name}{coach.planExact === false ? ' · ähnlicher Zugtyp' : ''}
       </Text>
@@ -310,6 +309,7 @@ const s = StyleSheet.create({
   body: { borderWidth: 2, borderRadius: 18, paddingHorizontal: 8, paddingVertical: 10 },
   seat: { borderRadius: 6, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
   seatNo: { fontWeight: '800' },
+  seatGlyph: { position: 'absolute', top: 1, right: 3, fontSize: 8, fontWeight: '800', opacity: 0.9 },
   room: { borderWidth: 1, borderRadius: 6, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   roomText: { fontSize: 10, fontWeight: '700', textAlign: 'center' },
   roomIcon: { fontSize: 13 },

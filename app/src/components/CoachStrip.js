@@ -19,8 +19,22 @@ function Bar({ t, counts }) {
 
 /** Waagerechtes Band aller Wagen. Antippen waehlt den Wagen fuer die Minimap. */
 export default function CoachStrip({ t, coaches, train, selectedId, recommendedId, onSelect }) {
+  const ref = React.useRef(null);
+  const scrolled = React.useRef(null);
+  // Zum empfohlenen Wagen scrollen, damit er ohne Wischen sichtbar ist.
+  React.useEffect(() => {
+    if (!recommendedId || scrolled.current === recommendedId || !ref.current) return;
+    let x = 0;
+    for (let i = 0; i < coaches.length; i += 1) {
+      if (coaches[i].id === recommendedId) break;
+      x += (coaches[i].kind === 'locomotive' ? 58 : 104) + 7;
+    }
+    scrolled.current = recommendedId;
+    const id = setTimeout(() => ref.current && ref.current.scrollTo({ x: Math.max(0, x - 24), animated: false }), 50);
+    return () => clearTimeout(id);
+  }, [recommendedId, coaches]);
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.row}>
+    <ScrollView ref={ref} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.row}>
       {coaches.map((coach) => {
         if (coach.kind === 'locomotive') {
           return (

@@ -81,7 +81,7 @@ export default function App() {
             accessible={false}
           />
           <Text style={[s.badgeText, { color: t.muted }]}>
-            {sim ? 'Steuerung' : sourceLive ? 'Live' : 'Simulation'}
+            {sim ? 'Steuerung' : sourceLive ? 'Fahrplan live' : 'Offline-Daten'}
           </Text>
         </View>
       </View>

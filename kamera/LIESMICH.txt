@@ -17,15 +17,16 @@ Starten
    Der Wagen, den die App zeigt, wird in PyBullet aufgebaut.
    Oben rechts in der App steht "Kamera verbunden", ueber dem Sitzplan "Deckenkamera live".
 
-Bedienung (im 3D- oder Kamera-Fenster)
-- Klick auf einen Sitz im 3D-Fenster:  frei -> Person -> Rucksack -> frei
-  -> nach ca. 1-2 Sekunden aendert sich der Sitz in der App.
+Bedienung (im Kamera-Fenster)
+- Grosses Bild = eine Deckenkamera, Rahmen um jeden Sitz: gruen frei, rot Person, gelb Gegenstand
+- Klick auf einen Sitz im Kamerabild:  frei -> Person -> Rucksack -> frei
+  -> die App zeigt die Aenderung nach ca. 1-2 Sekunden
+- Klick auf den Wagenplan unten (oder Taste 1-9): andere Kamera, das 3D-Fenster faehrt mit
 - H  naechster Halt (Leute steigen aus und ein)
-- A  automatische Halte an/aus (fuer die Demo besser AUS)
-- T  Taschen an/aus
-- P  Privatsphaere-Ansicht: nur Tiefenbild, kein Kamerabild
+- A  automatische Halte an/aus (startet AUS)
+- P  Ansicht: nur Status ohne Kamerabild (zeigt, was die App bekommt)
 - Q  beenden
-- 3D-Fenster: Mausrad = zoomen, Ctrl + linke Maus = drehen, Ctrl + mittlere Maus = verschieben
+- 3D-Fenster: Mausrad = zoomen, Ctrl + linke Maus = drehen
 
 Wichtig
 - Das ist eine Simulation, keine echte Kamera. Die Erkennung arbeitet mit der Hoehe ueber

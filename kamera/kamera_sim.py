@@ -233,46 +233,85 @@ SHIRTS = [(0.85, 0.33, 0.20, 1), (0.20, 0.45, 0.80, 1), (0.25, 0.60, 0.35, 1), (
 SKIN = [(0.96, 0.80, 0.69, 1), (0.85, 0.65, 0.50, 1), (0.60, 0.42, 0.30, 1), (0.40, 0.28, 0.20, 1)]
 
 
+HIDE = [0.0, -60.0, -5.0]
+PERSON_POOL = []
+BAG_POOL = []
+
+
 class Person:
+    """Ein Fahrgast als ein einziger Koerper (Rumpf, Kopf und Beine als Glieder) - schnell zu bewegen."""
+
     def __init__(self):
         shirt = random.choice(SHIRTS)
         skin = random.choice(SKIN)
-        self.torso = p.createMultiBody(0, p.createCollisionShape(p.GEOM_BOX, halfExtents=[0.13, 0.18, 0.29]), p.createVisualShape(p.GEOM_BOX, halfExtents=[0.13, 0.18, 0.29], rgbaColor=shirt))
-        self.head = p.createMultiBody(0, p.createCollisionShape(p.GEOM_SPHERE, radius=0.11), p.createVisualShape(p.GEOM_SPHERE, radius=0.11, rgbaColor=skin))
-        self.legs = p.createMultiBody(0, p.createCollisionShape(p.GEOM_BOX, halfExtents=[0.09, 0.15, 0.24]), p.createVisualShape(p.GEOM_BOX, halfExtents=[0.09, 0.15, 0.24], rgbaColor=(0.18, 0.2, 0.3, 1)))
+        self.uid = p.createMultiBody(
+            baseMass=0,
+            baseCollisionShapeIndex=p.createCollisionShape(p.GEOM_BOX, halfExtents=[0.13, 0.18, 0.29]),
+            baseVisualShapeIndex=p.createVisualShape(p.GEOM_BOX, halfExtents=[0.13, 0.18, 0.29], rgbaColor=shirt),
+            basePosition=HIDE,
+            linkMasses=[0, 0],
+            linkCollisionShapeIndices=[p.createCollisionShape(p.GEOM_SPHERE, radius=0.11),
+                                       p.createCollisionShape(p.GEOM_BOX, halfExtents=[0.09, 0.15, 0.27])],
+            linkVisualShapeIndices=[p.createVisualShape(p.GEOM_SPHERE, radius=0.11, rgbaColor=skin),
+                                    p.createVisualShape(p.GEOM_BOX, halfExtents=[0.09, 0.15, 0.27], rgbaColor=(0.18, 0.2, 0.3, 1))],
+            linkPositions=[[0, 0, 0.41], [0, 0, -0.55]],
+            linkOrientations=[[0, 0, 0, 1], [0, 0, 0, 1]],
+            linkInertialFramePositions=[[0, 0, 0], [0, 0, 0]],
+            linkInertialFrameOrientations=[[0, 0, 0, 1], [0, 0, 0, 1]],
+            linkParentIndices=[0, 0],
+            linkJointTypes=[p.JOINT_FIXED, p.JOINT_FIXED],
+            linkJointAxis=[[0, 0, 1], [0, 0, 1]],
+        )
+        self.reset()
+
+    def reset(self):
         self.x, self.y, self.sitting = 0.0, 0.0, False
         self.path = []          # Liste von (x, y, sitzen_am_ende)
         self.seat = None
         self.leaving = False
         self.bag_seat = None
+        self.want_bag = False
+
+    @staticmethod
+    def get():
+        per = PERSON_POOL.pop() if PERSON_POOL else Person()
+        per.reset()
+        return per
 
     def place(self, x, y, sitting):
         self.x, self.y, self.sitting = x, y, sitting
-        if sitting:
-            p.resetBasePositionAndOrientation(self.torso, [x, y, CUSHION_Z + 0.31], [0, 0, 0, 1])
-            p.resetBasePositionAndOrientation(self.head, [x, y, CUSHION_Z + 0.72], [0, 0, 0, 1])
-            p.resetBasePositionAndOrientation(self.legs, [x, y, 0.24], [0, 0, 0, 1])
-        else:
-            p.resetBasePositionAndOrientation(self.torso, [x, y, 1.12], [0, 0, 0, 1])
-            p.resetBasePositionAndOrientation(self.head, [x, y, 1.55], [0, 0, 0, 1])
-            p.resetBasePositionAndOrientation(self.legs, [x, y, 0.42], [0, 0, 0, 1])
+        z = CUSHION_Z + 0.31 if sitting else 1.0
+        p.resetBasePositionAndOrientation(self.uid, [x, y, z], [0, 0, 0, 1])
 
     def remove(self):
-        for b in (self.torso, self.head, self.legs):
-            p.removeBody(b)
+        p.resetBasePositionAndOrientation(self.uid, HIDE, [0, 0, 0, 1])
+        PERSON_POOL.append(self)
+
+
+BAG_TYPES = [([0.15, 0.12, 0.2], (0.15, 0.15, 0.18, 1)), ([0.15, 0.12, 0.2], (0.6, 0.15, 0.15, 1)),
+             ([0.15, 0.12, 0.2], (0.1, 0.35, 0.55, 1)), ([0.18, 0.08, 0.12], (0.45, 0.3, 0.18, 1)),
+             ([0.18, 0.08, 0.12], (0.1, 0.1, 0.1, 1)), ([0.2, 0.17, 0.04], (0.2, 0.25, 0.4, 1))]
+BAG_HALFZ = {}
+
+
+def new_bag():
+    half, rgba = random.choice(BAG_TYPES)
+    uid = p.createMultiBody(0, p.createCollisionShape(p.GEOM_BOX, halfExtents=half),
+                            p.createVisualShape(p.GEOM_BOX, halfExtents=half, rgbaColor=rgba), basePosition=HIDE)
+    BAG_HALFZ[uid] = half[2]
+    return uid
 
 
 def make_bag(seat):
-    kind = random.random()
-    if kind < 0.5:   # Rucksack
-        half, rgba = [0.15, 0.12, 0.2], random.choice([(0.15, 0.15, 0.18, 1), (0.6, 0.15, 0.15, 1), (0.1, 0.35, 0.55, 1)])
-    elif kind < 0.8:  # Handtasche / Laptoptasche
-        half, rgba = [0.18, 0.08, 0.12], random.choice([(0.45, 0.3, 0.18, 1), (0.1, 0.1, 0.1, 1)])
-    else:             # Jacke
-        half, rgba = [0.2, 0.17, 0.04], random.choice([(0.2, 0.25, 0.4, 1), (0.5, 0.45, 0.4, 1)])
-    return p.createMultiBody(0, p.createCollisionShape(p.GEOM_BOX, halfExtents=half), p.createVisualShape(p.GEOM_BOX, halfExtents=half, rgbaColor=rgba),
-                             basePosition=[seat.px, seat.py, CUSHION_Z + half[2]],
-                             baseOrientation=p.getQuaternionFromEuler([0, 0, random.uniform(-0.5, 0.5)]))
+    uid = BAG_POOL.pop(random.randrange(len(BAG_POOL))) if BAG_POOL else new_bag()
+    p.resetBasePositionAndOrientation(uid, [seat.px, seat.py, CUSHION_Z + BAG_HALFZ[uid]],
+                                      p.getQuaternionFromEuler([0, 0, random.uniform(-0.5, 0.5)]))
+    return uid
+
+
+def drop_bag(uid):
+    p.resetBasePositionAndOrientation(uid, HIDE, [0, 0, 0, 1])
+    BAG_POOL.append(uid)
 
 
 class Coach:
@@ -291,7 +330,14 @@ class Coach:
         gaps = [(ys[i + 1] - ys[i], (ys[i + 1] + ys[i]) / 2) for i in range(len(ys) - 1)]
         self.aisle = max(gaps)[1] if gaps else self.B / 2
         self.doors = [0.35, self.L - 0.35]
+        PERSON_POOL.clear()
+        BAG_POOL.clear()
+        BAG_HALFZ.clear()
         self._build()
+        for _ in range(len(self.seats) + 12):
+            PERSON_POOL.append(Person())
+        for _ in range(len(self.seats) // 2 + 6):
+            BAG_POOL.append(new_bag())
         self.persons = []
         self.cams = self._cameras()
 
@@ -310,8 +356,6 @@ class Coach:
             bx = s.cx - s.fx * 0.27
             by = s.cy - s.fy * 0.27
             s.bodies.append(box([0.04, 0.24, (BACK_TOP - CUSHION_Z) / 2], [bx, by, (BACK_TOP + CUSHION_Z) / 2], (0.11, 0.21, 0.4, 1), yaw))
-            if self.gui:
-                p.addUserDebugText(s.n, [s.cx, s.cy, 0.05], textColorRGB=[0.1, 0.1, 0.1], textSize=0.9)
 
     def _cameras(self):
         vfov, aspect, w, h = 80.0, 4 / 3, 192, 144
@@ -353,7 +397,7 @@ class Coach:
         return best if bd < 0.7 else None
 
     def seat_now(self, s, bags):
-        per = Person()
+        per = Person.get()
         per.seat = s
         s.occupant = per
         per.place(s.px, s.py, True)
@@ -377,7 +421,7 @@ class Coach:
                 return
             window = [s for s in free if abs(s.cy - self.aisle) > 0.75]
             s = random.choice(window if window and random.random() < 0.7 else free)
-            per = Person()
+            per = Person.get()
             door = min(self.doors, key=lambda d: abs(d - s.cx))
             per.place(door, self.aisle, False)
             per.path = [(s.cx, self.aisle, False), (s.px, s.py, True)]
@@ -394,7 +438,7 @@ class Coach:
             door = min(self.doors, key=lambda d: abs(d - per.x))
             per.path = [(per.x, self.aisle, False), (door, self.aisle, False)]
             if per.bag_seat and per.bag_seat.bag is not None:
-                p.removeBody(per.bag_seat.bag)
+                drop_bag(per.bag_seat.bag)
                 per.bag_seat.bag = None
                 per.bag_seat = None
             per.seat.occupant = None
@@ -431,7 +475,7 @@ class Coach:
         for st in self.seats:
             if body in getattr(st, "bodies", []) or (st.bag is not None and body == st.bag):
                 return st
-            if st.occupant is not None and body in (st.occupant.torso, st.occupant.head, st.occupant.legs):
+            if st.occupant is not None and body == st.occupant.uid:
                 return st
         return None
 
@@ -440,7 +484,7 @@ class Coach:
         if st.occupant is not None and st.occupant.sitting and not st.occupant.path:
             per = st.occupant
             if per.bag_seat and per.bag_seat.bag is not None:
-                p.removeBody(per.bag_seat.bag)
+                drop_bag(per.bag_seat.bag)
                 per.bag_seat.bag = None
             per.remove()
             self.persons.remove(per)
@@ -448,13 +492,13 @@ class Coach:
             st.bag = make_bag(st)
             st.manual_bag = True
         elif st.bag is not None and st.occupant is None:
-            p.removeBody(st.bag)
+            drop_bag(st.bag)
             st.bag = None
             for per in self.persons:
                 if per.bag_seat is st:
                     per.bag_seat = None
         elif st.occupant is None:
-            per = Person()
+            per = Person.get()
             per.seat = st
             st.occupant = per
             per.place(st.px, st.py, True)
@@ -464,64 +508,85 @@ class Coach:
     def toggle_bags(self, on):
         for per in self.persons:
             if not on and per.bag_seat and per.bag_seat.bag is not None:
-                p.removeBody(per.bag_seat.bag)
+                drop_bag(per.bag_seat.bag)
                 per.bag_seat.bag = None
                 per.bag_seat = None
 
     # --- Kamera-Auswertung --------------------------------------------------------------------
-    def sense(self, renderer, render_images=True):
-        """Tiefenbild wie eine 3D-/ToF-Deckenkamera: ein Messstrahl pro Bildpunkt (120 x 90).
+    def sense(self):
+        """Tiefenbild wie eine 3D-/ToF-Deckenkamera: ein Messstrahl pro Bildpunkt (64 x 48 pro Kamera).
         Jeder gemessene Punkt wird dem Sitz zugeordnet, ueber dessen Sitzflaeche er liegt.
-        Pro Sitz: viele hohe Punkte (> 0.92 m) = Person, nur niedrige (> 0.52 m) = Gegenstand."""
-        p.performCollisionDetection()   # verschobene Koerper aktualisieren
-        gw, gh = 120, 90
+        Pro Sitz: mehrere hohe Punkte (> 0.92 m) = Person, nur niedrige (> 0.52 m) = Gegenstand."""
+        p.performCollisionDetection()
+        gw, gh = 48, 36
         if not hasattr(self, "_rays"):
-            self._rays = []
             xs = (np.arange(gw) + 0.5) / gw * 2 - 1
             ys = 1 - (np.arange(gh) + 0.5) / gh * 2
             X, Y = np.meshgrid(xs, ys)
+            starts, ends = [], []
             for cam in self.cams:
                 near = np.stack([X, Y, -np.ones_like(X), np.ones_like(X)], -1).reshape(-1, 4) @ cam["inv"].T
                 far = np.stack([X, Y, np.ones_like(X), np.ones_like(X)], -1).reshape(-1, 4) @ cam["inv"].T
-                near = near[:, :3] / near[:, 3:4]
-                far = far[:, :3] / far[:, 3:4]
-                self._rays.append((near.tolist(), far.tolist()))
-            self._seat_xy = np.array([[st.px, st.py] for st in self.seats])
-        counts_high = np.zeros(len(self.seats), int)
-        counts_obj = np.zeros(len(self.seats), int)
-        counts_all = np.zeros(len(self.seats), int)
-        zmaps = []
-        for ci, (st_, en_) in enumerate(self._rays):
-            hits = p.rayTestBatch(st_, en_, numThreads=0)
-            pts = np.array([h[3] if h[0] >= 0 else (np.nan, np.nan, np.nan) for h in hits], float)
-            zmaps.append(pts[:, 2].reshape(gh, gw))
-            ok = ~np.isnan(pts[:, 0])
-            P = pts[ok]
+                starts.append(near[:, :3] / near[:, 3:4])
+                ends.append(far[:, :3] / far[:, 3:4])
+            self._cam_seats = [[i for i, st in enumerate(self.seats) if st.cam == ci] for ci in range(len(self.cams))]
+            self._seat_xy = np.array([[st.px, st.py] for st in self.seats]) if self.seats else np.zeros((0, 2))
+            # Nur Strahlen behalten, die ueber eine Sitzflaeche gehen (spart Rechenzeit)
+            S, E, owner = [], [], []
+            for ci in range(len(self.cams)):
+                a0, b0 = starts[ci], ends[ci]
+                keep = np.zeros(len(a0), bool)
+                sxy = self._seat_xy[self._cam_seats[ci]]
+                if len(sxy):
+                    for zz in (CUSHION_Z, 0.9, 1.3):
+                        t = (zz - a0[:, 2]) / (b0[:, 2] - a0[:, 2])
+                        q = a0[:, :2] + (b0[:, :2] - a0[:, :2]) * t[:, None]
+                        dd = np.abs(q[:, None, :] - sxy[None, :, :])
+                        keep |= ((dd[:, :, 0] < 0.3) & (dd[:, :, 1] < 0.3)).any(1)
+                S.append(a0[keep]); E.append(b0[keep]); owner.append(np.full(keep.sum(), ci))
+            self._starts = np.vstack(S).tolist()
+            self._ends = np.vstack(E).tolist()
+            self._owner = np.concatenate(owner)
+        hits = []
+        for i in range(0, len(self._starts), 16000):
+            hits.extend(p.rayTestBatch(self._starts[i:i + 16000], self._ends[i:i + 16000], numThreads=0))
+        uid = np.fromiter((h[0] for h in hits), int, len(hits))
+        pts = np.array([h[3] for h in hits], float)
+        pts[uid < 0] = np.nan
+        n = len(self.seats)
+        c_all = np.zeros(n, int); c_high = np.zeros(n, int); c_obj = np.zeros(n, int)
+        for ci, idx in enumerate(self._cam_seats):
+            if not idx:
+                continue
+            P = pts[self._owner == ci]
+            P = P[~np.isnan(P[:, 0]) & (P[:, 2] > CUSHION_Z - 0.03)]
             if not len(P):
                 continue
-            # Zuordnung Punkt -> Sitz (Saeule ueber der Sitzflaeche)
-            d = np.abs(P[:, None, :2] - self._seat_xy[None, :, :])
-            inside = (d[:, :, 0] < 0.25) & (d[:, :, 1] < 0.25) & (P[:, None, 2] > CUSHION_Z - 0.03)
-            sel = np.array([st.cam == ci for st in self.seats])
-            inside &= sel[None, :]
-            counts_all += inside.sum(0)
-            counts_high += (inside & (P[:, None, 2] > TH_PERSON)).sum(0)
-            counts_obj += (inside & (P[:, None, 2] > TH_OBJECT)).sum(0)
+            sxy = self._seat_xy[idx]
+            d = np.abs(P[:, None, :2] - sxy[None, :, :])
+            inside = (d[:, :, 0] < 0.25) & (d[:, :, 1] < 0.25)
+            z = P[:, 2:3]
+            c_all[idx] += inside.sum(0)
+            c_high[idx] += (inside & (z > TH_PERSON)).sum(0)
+            c_obj[idx] += (inside & (z > TH_OBJECT)).sum(0)
         for i, st in enumerate(self.seats):
-            if counts_all[i] < 8:
-                st.visible = False      # verdeckt: letzten Wert behalten
+            if c_all[i] < 3:
+                st.visible = False     # verdeckt: letzten Wert behalten
                 continue
             st.visible = True
-            st.n_high = int(counts_high[i])
-            st.detected = TAKEN if counts_high[i] >= 3 else BAG if counts_obj[i] >= 4 else FREE
-        images = []
-        if render_images:
-            for ci, cam in enumerate(self.cams):
-                w, h = cam["w"], cam["h"]
-                _, _, rgb, depth, _ = p.getCameraImage(w, h, cam["view"], cam["proj"], renderer=renderer)
-                rgb = np.reshape(np.array(rgb, dtype=np.uint8), (h, w, 4))[:, :, :3]
-                images.append((rgb, zmaps[ci]))
-        return images
+            st.detected = TAKEN if c_high[i] >= 2 else BAG if c_obj[i] >= 2 else FREE
+
+    def render_cam(self, ci, renderer):
+        cam = self.cams[ci]
+        w, h = cam["w"], cam["h"]
+        _, _, rgb, _, _ = p.getCameraImage(w, h, cam["view"], cam["proj"], renderer=renderer,
+                                           flags=p.ER_NO_SEGMENTATION_MASK)
+        return np.reshape(np.array(rgb, dtype=np.uint8), (h, w, 4))[:, :, :3]
+
+    def seat_poly(self, s):
+        if not hasattr(s, "_poly"):
+            s._poly = np.array(self.seat_pixels(s), float)
+        return s._poly
 
     def seat_pixels(self, s):
         cam = self.cams[s.cam]
@@ -541,47 +606,85 @@ COLORS_BGR = {FREE: (74, 158, 46), TAKEN: (69, 69, 214), BAG: (76, 201, 242)}
 NAMES = {FREE: "frei", TAKEN: "besetzt", BAG: "Gegenstand"}
 
 
-def draw_panel(cv2, coach, images, privacy, info):
-    tiles = []
-    scale = 1.5
-    for ci, (rgb, depth) in enumerate(images):
-        if privacy:
-            z = np.nan_to_num(depth, nan=0.0)
-            g = np.clip(z / 1.5 * 255, 0, 255).astype(np.uint8)
-            img = cv2.applyColorMap(g, cv2.COLORMAP_BONE)
-            img = cv2.resize(img, (rgb.shape[1], rgb.shape[0]), interpolation=cv2.INTER_NEAREST)
-        else:
-            img = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
-        img = cv2.resize(img, (int(img.shape[1] * scale), int(img.shape[0] * scale)), interpolation=cv2.INTER_AREA)
-        for s in coach.seats:
-            if s.cam != ci:
-                continue
-            pts = np.array([(int(x * scale), int(y * scale)) for x, y in coach.seat_pixels(s)], np.int32)
-            col = COLORS_BGR[s.detected]
-            cv2.polylines(img, [pts], True, col, 2)
-            if s.detected != FREE:
-                ov = img.copy()
-                cv2.fillPoly(ov, [pts], col)
-                img = cv2.addWeighted(ov, 0.28, img, 0.72, 0)
-            c = pts.mean(axis=0).astype(int)
-            cv2.putText(img, s.n, (c[0] - 12, c[1] + 5), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (255, 255, 255), 2, cv2.LINE_AA)
-            cv2.putText(img, s.n, (c[0] - 12, c[1] + 5), cv2.FONT_HERSHEY_SIMPLEX, 0.42, col, 1, cv2.LINE_AA)
-        cv2.putText(img, f"Kamera {ci + 1}", (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2, cv2.LINE_AA)
-        tiles.append(img)
-    th, tw = tiles[0].shape[:2]
-    cols = min(3, len(tiles))
-    rows = int(math.ceil(len(tiles) / cols))
-    grid = np.full((rows * th, cols * tw, 3), 30, np.uint8)
-    for i, t in enumerate(tiles):
-        r, c = divmod(i, cols)
-        grid[r * th:(r + 1) * th, c * tw:(c + 1) * tw] = t
-    head = np.full((96, grid.shape[1], 3), (61, 33, 20), np.uint8)  # Navy (BGR)
-    cv2.putText(head, "FreeSeat Deckenkamera - Auswertung im Wagen", (14, 32), cv2.FONT_HERSHEY_SIMPLEX, 0.85, (255, 255, 255), 2, cv2.LINE_AA)
-    cv2.putText(head, info, (14, 62), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (220, 225, 235), 1, cv2.LINE_AA)
-    mode = "Privatsphaere: nur Tiefenbild (P)" if privacy else "Kamerabild (P = nur Tiefenbild)"
-    cv2.putText(head, f"Gesendet wird nur der Status pro Sitz, kein Bild.   {mode}   H = Halt   A = Auto   Klick = Sitz aendern", (14, 86),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.45, (17, 163, 252), 1, cv2.LINE_AA)
-    return np.vstack([head, grid])
+PANEL_HITS = []   # (Polygon im Kamera-Fenster, Sitz) fuer Mausklicks
+STRIP_HITS = []   # (x0, x1, y0, y1, Kamera) fuer Klicks auf den Wagenplan
+PANEL_W, CAM_W, CAM_H, HEAD_H, STRIP_H = 960, 640, 480, 78, 150
+
+
+def draw_panel(cv2, coach, sel, rgb, privacy, info):
+    """Ein grosses Kamerabild (wie ein Sicherheitsmonitor) + rechts Legende + unten der ganze Wagen."""
+    global PANEL_HITS, STRIP_HITS
+    cam = coach.cams[sel]
+    W = PANEL_W
+    out = np.full((HEAD_H + CAM_H + STRIP_H, W, 3), (246, 243, 241), np.uint8)
+    # Kopf
+    out[:HEAD_H] = (61, 33, 20)
+    cv2.putText(out, "FreeSeat Deckenkamera - Auswertung im Wagen", (14, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2, cv2.LINE_AA)
+    cv2.putText(out, info, (14, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.52, (220, 225, 235), 1, cv2.LINE_AA)
+    # Kamerabild
+    sx, sy = CAM_W / cam["w"], CAM_H / cam["h"]
+    if privacy or rgb is None:
+        img = np.full((CAM_H, CAM_W, 3), 36, np.uint8)
+    else:
+        img = cv2.resize(cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR), (CAM_W, CAM_H), interpolation=cv2.INTER_LINEAR)
+    ov = img.copy()
+    hits = []
+    for st in coach.seats:
+        if st.cam != sel:
+            continue
+        pts = (coach.seat_poly(st) * [sx, sy]).astype(np.int32)
+        col = COLORS_BGR[st.detected]
+        if privacy or st.detected != FREE:
+            cv2.fillPoly(ov, [pts], col)
+        cv2.polylines(img, [pts], True, col, 3, cv2.LINE_AA)
+        hits.append((pts, st))
+    img = cv2.addWeighted(ov, 0.8 if privacy else 0.3, img, 0.2 if privacy else 0.7, 0)
+    for pts, st in hits:
+        c = pts.mean(axis=0).astype(int)
+        cv2.putText(img, st.n, (c[0] - 16, c[1] + 7), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 3, cv2.LINE_AA)
+        cv2.putText(img, st.n, (c[0] - 16, c[1] + 7), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1, cv2.LINE_AA)
+    cv2.rectangle(img, (0, 0), (CAM_W - 1, CAM_H - 1), (17, 163, 252), 2)
+    cv2.putText(img, f"KAMERA {sel + 1}/{len(coach.cams)}", (12, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2, cv2.LINE_AA)
+    cv2.circle(img, (CAM_W - 22, 22), 8, (40, 40, 220), -1)
+    out[HEAD_H:HEAD_H + CAM_H, :CAM_W] = img
+    PANEL_HITS = [(pts + np.array([0, HEAD_H]), st) for pts, st in hits]
+    # Legende rechts
+    x0 = CAM_W + 18
+    y = HEAD_H + 34
+    cv2.putText(out, "Was die Kamera erkennt", (x0, y), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (61, 33, 20), 2, cv2.LINE_AA)
+    cnt = {k: sum(1 for st in coach.seats if st.detected == k) for k in (FREE, TAKEN, BAG)}
+    for i, (k, lab) in enumerate(((FREE, "frei"), (TAKEN, "besetzt (Person)"), (BAG, "Gegenstand"))):
+        yy = y + 34 + i * 34
+        cv2.rectangle(out, (x0, yy - 18), (x0 + 22, yy + 4), COLORS_BGR[k], -1)
+        cv2.putText(out, f"{lab}: {cnt[k]}", (x0 + 32, yy), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (40, 40, 40), 1, cv2.LINE_AA)
+    lines = ["Hoehe ueber dem Polster:", "  > 0.92 m  = Person", "  > 0.52 m  = Gegenstand", "",
+             "Ausgewertet im Wagen.", "An die App geht nur", "der Status, kein Bild.", "",
+             "Klick auf Sitz:", "  frei > Person > Rucksack", "Wagenplan unten anklicken", "  = Kamera wechseln",
+             "H Halt   A Auto-Halte", "P Ansicht   Q Ende"]
+    for i, t in enumerate(lines):
+        cv2.putText(out, t, (x0, y + 150 + i * 22), cv2.FONT_HERSHEY_SIMPLEX, 0.47, (70, 70, 70), 1, cv2.LINE_AA)
+    # Wagenplan unten (ganzer Wagen von oben)
+    top = HEAD_H + CAM_H
+    m = 14
+    L, B = coach.L, coach.B
+    k = (W - 2 * m) / L
+    kb = (STRIP_H - 2 * m - 18) / B
+    oy = top + m + 18
+    cv2.putText(out, "Ganzer Wagen (Klick = Kamera waehlen)", (m, top + 20), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (61, 33, 20), 1, cv2.LINE_AA)
+    cv2.rectangle(out, (m, oy), (int(m + L * k), int(oy + B * kb)), (210, 205, 200), -1)
+    STRIP_HITS = []
+    n = len(coach.cams)
+    for ci, c in enumerate(coach.cams):
+        xa = int(m + (ci / n) * L * k)
+        xb = int(m + ((ci + 1) / n) * L * k)
+        if ci == sel:
+            cv2.rectangle(out, (xa, oy - 4), (xb, int(oy + B * kb) + 4), (17, 163, 252), 2)
+        STRIP_HITS.append((xa, xb, oy - 6, int(oy + B * kb) + 6, ci))
+    for st in coach.seats:
+        cx, cy = int(m + st.cx * k), int(oy + st.cy * kb)
+        hw, hh = max(3, int(0.2 * k)), max(3, int(0.2 * kb))
+        cv2.rectangle(out, (cx - hw, cy - hh), (cx + hw, cy + hh), COLORS_BGR[st.detected], -1)
+    return out
 
 
 def mouse_ray(mx, my):
@@ -606,20 +709,23 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--headless", action="store_true", help="ohne Fenster (Test)")
     ap.add_argument("--port", type=int, default=4000)
-    ap.add_argument("--halt", type=float, default=25.0, help="Sekunden zwischen zwei Halten")
-    ap.add_argument("--fuellung", type=float, default=0.45, help="Anteil besetzter Sitze beim Start")
+    ap.add_argument("--halt", type=float, default=30.0, help="Sekunden zwischen zwei Halten (mit A einschalten)")
+    ap.add_argument("--fuellung", type=float, default=0.4, help="Anteil besetzter Sitze beim Start")
+    ap.add_argument("--auto", action="store_true", help="automatische Halte von Anfang an")
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("--laufzeit", type=float, default=0, help="nach N Sekunden beenden (Test)")
     a = ap.parse_args()
 
     gui = not a.headless
     if gui:
-        p.connect(p.GUI, options="--width=1000 --height=720")
+        p.connect(p.GUI, options="--width=950 --height=700")
+        p.configureDebugVisualizer(p.COV_ENABLE_GUI, 0)
+        p.configureDebugVisualizer(p.COV_ENABLE_SHADOWS, 0)
+        p.configureDebugVisualizer(p.COV_ENABLE_RGB_BUFFER_PREVIEW, 0)
+        p.configureDebugVisualizer(p.COV_ENABLE_DEPTH_BUFFER_PREVIEW, 0)
+        p.configureDebugVisualizer(p.COV_ENABLE_SEGMENTATION_MARK_PREVIEW, 0)
     else:
         p.connect(p.DIRECT)
-    if gui:
-        p.configureDebugVisualizer(p.COV_ENABLE_GUI, 0)
-        p.configureDebugVisualizer(p.COV_ENABLE_SHADOWS, 1)
     renderer = p.ER_BULLET_HARDWARE_OPENGL if gui else p.ER_TINY_RENDERER
 
     cv2 = None
@@ -635,9 +741,9 @@ def main():
     print("=" * 70)
     print(" FreeSeat Deckenkamera-Simulation laeuft")
     print(f" App mit Kamera-Daten:  {url}")
-    print(" Verbindung suchen, Zug oeffnen: der gewaehlte Wagen wird hier aufgebaut.")
-    print(" Klick auf einen Sitz im 3D-Fenster: frei -> Person -> Rucksack -> frei")
-    print(" Tasten: H = Halt, A = automatische Halte an/aus, T = Taschen, P = Privatsphaere, Q = Ende")
+    print(" In der App Verbindung suchen und Zug oeffnen: der gewaehlte Wagen wird hier aufgebaut.")
+    print(" Im Kamera-Fenster auf einen Sitz klicken: frei -> Person -> Rucksack -> frei")
+    print(" Tasten: H = Halt, A = automatische Halte, P = Ansicht, Q = Ende")
     print("=" * 70)
     if gui and not a.no_browser:
         try:
@@ -646,22 +752,37 @@ def main():
         except Exception:
             pass
 
+    def set_view(c, ci=0):
+        if gui and c.cams:
+            p.resetDebugVisualizerCamera(cameraDistance=5.0, cameraYaw=40, cameraPitch=-48,
+                                         cameraTargetPosition=[c.cams[ci]["x"], c.B / 2, 0.4])
+
+    def build(v):
+        c = Coach(v, gui)
+        c.fill(a.fuellung, True)
+        if gui:
+            p.configureDebugVisualizer(p.COV_ENABLE_RENDERING, 1)
+        set_view(c)
+        c.sense()
+        return c
+
     view = default_view()
-    coach = Coach(view, gui)
+    coach = build(view)
     bags = True
-    coach.fill(a.fuellung, bags)
-    if gui:
-        p.configureDebugVisualizer(p.COV_ENABLE_RENDERING, 1)
     privacy = False
-    auto = True
+    auto = a.auto
     stop_i = 0
     next_halt = time.time() + a.halt
-    last = time.time()
-    last_sense = 0.0
-    t0 = time.time()
-    if gui:
-        p.resetDebugVisualizerCamera(cameraDistance=6.5, cameraYaw=50, cameraPitch=-38,
-                                     cameraTargetPosition=[min(coach.L * 0.35, 9.0), coach.B / 2, 0.4])
+    clicks = []
+    sel = 0
+    cam_rgb = None
+    t_sense = t_img = t_panel = t_pub = 0.0
+    t0 = last = time.time()
+    win = "FreeSeat Deckenkamera"
+
+    def on_mouse(event, x, y, flags, param):
+        if event == 1:   # cv2.EVENT_LBUTTONDOWN
+            clicks.append((x, y))
 
     while True:
         now = time.time()
@@ -670,7 +791,6 @@ def main():
         if a.laufzeit and now - t0 > a.laufzeit:
             break
 
-        # Wagen gewechselt in der App?
         with LOCK:
             pv = SHARED["pending_view"]
             SHARED["pending_view"] = None
@@ -678,101 +798,119 @@ def main():
             SHARED["commands"].clear()
         if pv and (pv.get("planKey"), pv.get("deck"), pv.get("label")) != (view.get("planKey"), view.get("deck"), view.get("label")):
             view = pv
-            coach = Coach(view, gui)
-            coach.fill(a.fuellung, bags)
-            if gui:
-                p.configureDebugVisualizer(p.COV_ENABLE_RENDERING, 1)
-            print(f"Neuer Wagen aus der App: {view.get('label')} ({view.get('name')}, {view.get('deck')}) - {len(coach.seats)} Sitze, {len(coach.cams)} Kameras")
-            if gui:
-                p.resetDebugVisualizerCamera(cameraDistance=6.5, cameraYaw=50, cameraPitch=-38,
-                                             cameraTargetPosition=[min(coach.L * 0.35, 9.0), coach.B / 2, 0.4])
+            coach = build(view)
+            sel = 0
+            cam_rgb = None
+            print(f"Wagen aus der App: {view.get('label')} ({view.get('name')}, {view.get('deck')}) - {len(coach.seats)} Sitze, {len(coach.cams)} Kameras")
+            if cv2 is not None:
+                try:
+                    cv2.destroyWindow(win)
+                except Exception:
+                    pass
+                main._win = False
 
-        keys = set()
+        keys = set(c[:1].lower() for c in cmds if c)
+        changed = False
         if gui:
-            ev = p.getKeyboardEvents()
-            for k, st in ev.items():
-                if st & p.KEY_WAS_TRIGGERED:
-                    keys.add(chr(k).lower() if 0 < k < 256 else "")
-        keys.update(c[:1].lower() for c in cmds if c)
-
-        if gui:
+            for k, st in p.getKeyboardEvents().items():
+                if st & p.KEY_WAS_TRIGGERED and 0 < k < 256:
+                    keys.add(chr(k).lower())
             for e in p.getMouseEvents():
                 if e[0] == 2 and e[3] == 0 and (e[4] & p.KEY_WAS_TRIGGERED):
                     hit = mouse_ray(e[1], e[2])
                     st = coach.seat_for_body(hit) if hit is not None else None
                     if st is not None:
                         coach.cycle_seat(st)
-                        print(f"Sitz {st.n} von Hand geaendert")
-        if "a" in keys:
-            auto = not auto
-            print("Automatische Halte:", "an" if auto else "aus")
-            next_halt = now + a.halt
+                        changed = True
+        while clicks:
+            x, y = clicks.pop(0)
+            done = False
+            for poly, st in PANEL_HITS:
+                if cv2 is not None and cv2.pointPolygonTest(poly.astype(np.int32), (float(x), float(y)), False) >= 0:
+                    coach.cycle_seat(st)
+                    changed = done = True
+                    break
+            if not done:
+                for xa, xb, ya, yb, ci in STRIP_HITS:
+                    if xa <= x <= xb and ya <= y <= yb:
+                        sel = ci
+                        cam_rgb = None
+                        set_view(coach, sel)
+                        changed = True
+                        break
 
         if "q" in keys or "\x1b" in keys:
             break
         if "t" in keys:
             bags = not bags
             coach.toggle_bags(bags)
+            changed = True
         if "p" in keys:
             privacy = not privacy
+        for d in "123456789":
+            if d in keys and int(d) <= len(coach.cams):
+                sel = int(d) - 1
+                cam_rgb = None
+                set_view(coach, sel)
+                changed = True
+        if "a" in keys:
+            auto = not auto
+            next_halt = now + a.halt
+            print("Automatische Halte:", "an" if auto else "aus")
         if "h" in keys or (auto and now >= next_halt):
             stop_i = (stop_i + 1) % len(STOPS)
             n = len(coach.seats)
-            coach.alight(random.randint(int(n * 0.08), int(n * 0.22)))
-            coach.board(random.randint(int(n * 0.08), int(n * 0.25)), bags)
+            coach.alight(random.randint(max(1, int(n * 0.08)), max(2, int(n * 0.2))))
+            coach.board(random.randint(max(1, int(n * 0.08)), max(2, int(n * 0.22))), bags)
             next_halt = now + a.halt
 
+        walking = any(per.path for per in coach.persons)
         coach.move(dt)
 
-        if now - last_sense > 0.5:
-            last_sense = now
-            images = coach.sense(renderer, render_images=cv2 is not None)
-            counts = {FREE: 0, TAKEN: 0, BAG: 0}
-            for s in coach.seats:
-                counts[s.detected] += 1
+        # Auswertung: sofort nach einem Klick, sonst alle 0.4 s (beim Gehen) bzw. 1 s
+        if changed or now - t_sense > (0.4 if walking else 1.0):
+            t_sense = now
+            coach.sense()
+            t_pub = 0
+        if now - t_pub > 0.5:
+            t_pub = now
             stamp = time.strftime("%H:%M:%S")
             publish_camera({
-                "planKey": view.get("planKey"),
-                "deck": view.get("deck"),
-                "label": view.get("label"),
-                "cameras": len(coach.cams),
-                "time": stamp,
-                "seats": {s.n: s.detected for s in coach.seats},
+                "planKey": view.get("planKey"), "deck": view.get("deck"), "label": view.get("label"),
+                "cameras": len(coach.cams), "time": stamp,
+                "seats": {st.n: st.detected for st in coach.seats},
             })
-            info = (f"{view.get('label')} - {view.get('name', '')[:40]}   Halt: {STOPS[stop_i]}   "
-                    f"frei {counts[FREE]}  besetzt {counts[TAKEN]}  Gegenstand {counts[BAG]}   {stamp}")
             if a.headless and int(now - t0) % 5 == 0:
-                print(info)
-            if cv2 is not None and images:
-                panel = draw_panel(cv2, coach, images, privacy, info)
+                cnt = [sum(1 for st in coach.seats if st.detected == k) for k in (FREE, TAKEN, BAG)]
+                print(f"{view.get('label')}  frei {cnt[0]}  besetzt {cnt[1]}  Gegenstand {cnt[2]}  {stamp}")
+
+        if cv2 is not None:
+            if not privacy and now - t_img > 0.15 and coach.cams:
+                t_img = now
+                cam_rgb = coach.render_cam(sel, renderer)
+            if now - t_panel > 0.15 or changed:
+                t_panel = now
+                info = (f"{view.get('label')} - {str(view.get('name', ''))[:38]}   Halt: {STOPS[stop_i]}   "
+                        f"Auto-Halte {'an' if auto else 'aus'}   {time.strftime('%H:%M:%S')}")
+                panel = draw_panel(cv2, coach, sel, cam_rgb, privacy, info)
                 try:
                     if not getattr(main, "_win", False):
-                        cv2.namedWindow("FreeSeat Deckenkamera", cv2.WINDOW_NORMAL)
-                        cv2.resizeWindow("FreeSeat Deckenkamera", panel.shape[1], panel.shape[0])
-                        cv2.moveWindow("FreeSeat Deckenkamera", 1010, 0)
+                        cv2.namedWindow(win, cv2.WINDOW_AUTOSIZE)
+                        cv2.moveWindow(win, 960, 0)
+                        cv2.setMouseCallback(win, on_mouse)
                         main._win = True
-                    cv2.imshow("FreeSeat Deckenkamera", panel)
+                    cv2.imshow(win, panel)
                 except Exception as e:
                     print("Kamera-Fenster nicht moeglich:", e)
                     cv2 = None
-
-        if cv2 is not None:
-            k = cv2.waitKey(1) & 0xFF
-            if k in (ord("q"), 27):
-                break
-            if k == ord("p"):
-                privacy = not privacy
-            if k == ord("h"):
-                next_halt = 0
-            if k == ord("t"):
-                bags = not bags
-                coach.toggle_bags(bags)
-
-        if gui:
-            p.stepSimulation()
-            time.sleep(1 / 60)
-        else:
-            time.sleep(0.02)
+            if cv2 is not None:
+                k = cv2.waitKey(1) & 0xFF
+                if k in (ord("q"), 27):
+                    break
+                if k in (ord("p"), ord("h"), ord("t"), ord("a")) or ord("1") <= k <= ord("9"):
+                    with LOCK:
+                        SHARED["commands"].append(chr(k))
+        time.sleep(1 / 90 if gui else 0.02)
 
     p.disconnect()
 

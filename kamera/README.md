@@ -78,3 +78,10 @@ ntfy.sh erlaubt etwa 250 Nachrichten pro Tag. Ist das Limit erreicht, steht oben
 «Handys: Tageslimit erreicht – hier klicken für WLAN-Modus». Ein Klick zeigt einen QR-Code mit der Adresse
 des Laptops (`http://<IP>:4000/freeseat/?lan=1`). Handys im gleichen WLAN oder Hotspot holen den Stand dann
 direkt vom Laptop, ohne Internetdienst und ohne Limit. Windows muss Python in der Firewall erlauben.
+
+## Start auf dem Mac
+
+Im Ordner `kamera` die Datei `START_Kamera.command` doppelklicken. Meldet macOS «nicht verifizierter Entwickler»:
+Rechtsklick auf die Datei, «Öffnen», nochmals «Öffnen». Beim ersten Start werden die Xcode-Werkzeuge geprüft und
+pybullet in einem eigenen Ordner `.venv` gebaut (5-15 Minuten). Am sichersten mit Python 3.12 von python.org.
+Geht die Datei nicht per Doppelklick: Terminal öffnen, `bash ` tippen, die Datei ins Fenster ziehen, Enter.
